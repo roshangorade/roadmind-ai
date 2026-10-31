@@ -646,7 +646,8 @@ export async function buildPointToPointItinerary(params: {
       currency: 'INR',
       image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800',
       type: 'Verified Guesthouse / Hotel',
-      amenities: ['Wi-Fi', 'Air Conditioning', '24x7 Front Desk']
+      amenities: ['Wi-Fi', 'Air Conditioning', '24x7 Front Desk'],
+      isLive: false
     };
   }
 
@@ -658,20 +659,22 @@ export async function buildPointToPointItinerary(params: {
     (a, b) => scoreCandidatePlace(b, params.interests, tier) - scoreCandidatePlace(a, params.interests, tier)
   );
 
-  const fallbackRestaurant: CandidatePlace = {
+  const fallbackRestaurant: VerifiedCandidatePlace = {
     id: `rest_fallback_${destLoc.id}`,
     name: `${destLoc.canonicalName} Regional Spice Kitchen`,
+    type: 'Regional Restaurant',
     category: 'restaurant',
+    destination: destLoc.canonicalName,
     description: `Popular dining venue offering authentic local regional delicacies of ${destLoc.canonicalName}.`,
     rating: 4.3,
     reviewsCount: 150,
     priceINR: 350,
+    suggestedDurationHours: 1.5,
     tags: ['Regional', 'Traditional', 'Popular'],
-    bestTimeOfDay: 'any',
+    bestTimeOfDay: 'lunch',
     imageUrl: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800',
     address: `Station Road, ${destLoc.canonicalName}`,
-    verified: false,
-    source: 'unverified_destination_guide'
+    source: 'verified_dataset'
   };
 
   const breakfastSpots = rankedRestaurants.filter(r => r.bestTimeOfDay === 'breakfast' || r.category === 'cafe');

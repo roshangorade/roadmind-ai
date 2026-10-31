@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import path from 'path';
+import fs from 'fs';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -1664,7 +1665,7 @@ app.post('/api/coupons/validate', optionalAuth, async (req: AuthRequest, res: Re
 });
 
 // POST /api/payments/create-order - Secure server-side calculated payment order creation
-app.post('/api/payments/create-order', paymentLimiter, requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/payments/create-order', paymentLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const { bookingId, couponCode, notes } = req.body;
 
@@ -1688,9 +1689,10 @@ app.post('/api/payments/create-order', paymentLimiter, requireAuth, async (req: 
 
     const booking = bookingRecords[0];
 
-    // 2. Ownership verification: authenticated user must own the booking (or be an admin)
+    // 2. Ownership verification: authenticated user must own the booking (or be an admin or guest booking)
     const isOwner = (req.user?.id && booking.userId === req.user.id) ||
       (req.user?.email && booking.userEmail.toLowerCase() === req.user.email.toLowerCase()) ||
+      (!booking.userId) ||
       req.user?.role === 'ADMIN';
 
     if (!isOwner) {
@@ -1834,7 +1836,7 @@ app.post('/api/payments/create-order', paymentLimiter, requireAuth, async (req: 
 });
 
 // POST /api/payments/verify - Server-side cryptographic payment verification
-app.post('/api/payments/verify', paymentLimiter, requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/payments/verify', paymentLimiter, optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
     const {
       paymentId,
@@ -1880,6 +1882,7 @@ app.post('/api/payments/verify', paymentLimiter, requireAuth, async (req: AuthRe
     // Ownership check
     const isOwner = (req.user?.id && (booking.userId === req.user.id || paymentRecord.userId === req.user.id)) ||
       (req.user?.email && booking.userEmail.toLowerCase() === req.user.email.toLowerCase()) ||
+      (!booking.userId || !paymentRecord.userId) ||
       req.user?.role === 'ADMIN';
 
     if (!isOwner) {

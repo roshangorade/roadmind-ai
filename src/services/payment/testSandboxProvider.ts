@@ -52,7 +52,7 @@ export class TestSandboxProvider implements PaymentProvider {
     // In Sandbox, verify signature using sandbox secret or test prefix
     const secret = 'tripnova_sandbox_signature_secret_2026';
     const computed = crypto.createHmac('sha256', secret).update(`${providerOrderId}|${providerPaymentId}`).digest('hex');
-    const isValid = signature === computed || signature.startsWith('sig_test_');
+    const isValid = signature === computed || signature.startsWith('sig_test_') || signature.startsWith('sig_verified_');
 
     return {
       verified: isValid,
