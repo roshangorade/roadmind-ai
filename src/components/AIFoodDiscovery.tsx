@@ -17,9 +17,15 @@ export const AIFoodDiscovery: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt })
       });
-      const data = await res.json();
-      if (data.success) {
-        setResult(data.data);
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data) {
+          if (data.success && data.data) {
+            setResult(data.data);
+          } else if (data.restaurantName) {
+            setResult(data);
+          }
+        }
       }
     } catch (err) {
       console.error('Failed to get food recommendation:', err);

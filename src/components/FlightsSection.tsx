@@ -24,7 +24,11 @@ import {
   Wifi,
   Zap,
   Luggage,
-  RefreshCw
+  RefreshCw,
+  Search,
+  MapPin,
+  Globe,
+  X
 } from 'lucide-react';
 import { FlightItem, FlightSearchResponse, FlightPriceInsights } from '../types';
 
@@ -36,28 +40,382 @@ interface FlightsSectionProps {
   initialDate?: string;
 }
 
+export interface AirportOption {
+  code: string;
+  city: string;
+  name: string;
+  country: string;
+  isInternational?: boolean;
+}
+
 // Major Indian and international airports
-export const POPULAR_AIRPORTS = [
-  { code: 'BOM', city: 'Mumbai', name: 'Chhatrapati Shivaji Maharaj Intl' },
-  { code: 'DEL', city: 'Delhi', name: 'Indira Gandhi Intl' },
-  { code: 'BLR', city: 'Bengaluru', name: 'Kempegowda Intl' },
-  { code: 'HYD', city: 'Hyderabad', name: 'Rajiv Gandhi Intl' },
-  { code: 'GOI', city: 'Goa', name: 'Dabolim / Manohar Intl' },
-  { code: 'PNQ', city: 'Pune', name: 'Pune Intl' },
-  { code: 'CCU', city: 'Kolkata', name: 'Netaji Subhash Chandra Bose Intl' },
-  { code: 'MAA', city: 'Chennai', name: 'Chennai Intl' },
-  { code: 'AMD', city: 'Ahmedabad', name: 'Sardar Vallabhbhai Patel Intl' },
-  { code: 'NAG', city: 'Nagpur', name: 'Dr. Babasaheb Ambedkar Intl' },
-  { code: 'COK', city: 'Kochi', name: 'Cochin Intl' },
-  { code: 'JAI', city: 'Jaipur', name: 'Jaipur Intl' },
-  { code: 'LKO', city: 'Lucknow', name: 'Chaudhary Charan Singh Intl' },
-  { code: 'IXC', city: 'Chandigarh', name: 'Shaheed Bhagat Singh Intl' },
-  { code: 'SXR', city: 'Srinagar', name: 'Sheikh ul-Alam Intl' },
-  { code: 'DXB', city: 'Dubai', name: 'Dubai Intl' },
-  { code: 'SIN', city: 'Singapore', name: 'Singapore Changi' },
-  { code: 'BKK', city: 'Bangkok', name: 'Suvarnabhumi Airport' },
-  { code: 'LHR', city: 'London', name: 'Heathrow Airport' }
+export const POPULAR_AIRPORTS: AirportOption[] = [
+  // Domestic Hubs
+  { code: 'BOM', city: 'Mumbai', name: 'Chhatrapati Shivaji Maharaj Intl', country: 'India' },
+  { code: 'DEL', city: 'Delhi / New Delhi', name: 'Indira Gandhi Intl', country: 'India' },
+  { code: 'BLR', city: 'Bengaluru / Bangalore', name: 'Kempegowda Intl', country: 'India' },
+  { code: 'HYD', city: 'Hyderabad', name: 'Rajiv Gandhi Intl', country: 'India' },
+  { code: 'GOI', city: 'Goa (Dabolim)', name: 'Goa International Airport', country: 'India' },
+  { code: 'GOX', city: 'Goa (Mopa)', name: 'Manohar International Airport', country: 'India' },
+  { code: 'PNQ', city: 'Pune', name: 'Pune International Airport', country: 'India' },
+  { code: 'CCU', city: 'Kolkata', name: 'Netaji Subhash Chandra Bose Intl', country: 'India' },
+  { code: 'MAA', city: 'Chennai', name: 'Chennai International Airport', country: 'India' },
+  { code: 'AMD', city: 'Ahmedabad', name: 'Sardar Vallabhbhai Patel Intl', country: 'India' },
+  { code: 'COK', city: 'Kochi / Cochin', name: 'Cochin International Airport', country: 'India' },
+  { code: 'JAI', city: 'Jaipur', name: 'Jaipur International Airport', country: 'India' },
+  { code: 'LKO', city: 'Lucknow', name: 'Chaudhary Charan Singh Intl', country: 'India' },
+  { code: 'IXC', city: 'Chandigarh', name: 'Shaheed Bhagat Singh Intl', country: 'India' },
+  { code: 'SXR', city: 'Srinagar', name: 'Sheikh ul-Alam International Airport', country: 'India' },
+  { code: 'NAG', city: 'Nagpur', name: 'Dr. Babasaheb Ambedkar Intl', country: 'India' },
+  { code: 'VNS', city: 'Varanasi', name: 'Lal Bahadur Shastri Intl', country: 'India' },
+  { code: 'PAT', city: 'Patna', name: 'Jay Prakash Narayan Airport', country: 'India' },
+  { code: 'BBI', city: 'Bhubaneswar', name: 'Biju Patnaik International Airport', country: 'India' },
+  { code: 'GAU', city: 'Guwahati', name: 'Lokpriya Gopinath Bordoloi Intl', country: 'India' },
+  { code: 'IXB', city: 'Bagdogra / Siliguri', name: 'Bagdogra Airport', country: 'India' },
+  { code: 'UDR', city: 'Udaipur', name: 'Maharana Pratap Airport', country: 'India' },
+  { code: 'TRV', city: 'Thiruvananthapuram', name: 'Trivandrum Intl', country: 'India' },
+  { code: 'ATQ', city: 'Amritsar', name: 'Sri Guru Ram Dass Jee Intl', country: 'India' },
+  { code: 'IDR', city: 'Indore', name: 'Devi Ahilya Bai Holkar Airport', country: 'India' },
+
+  // International Hubs
+  { code: 'DXB', city: 'Dubai', name: 'Dubai International Airport', country: 'UAE', isInternational: true },
+  { code: 'SIN', city: 'Singapore', name: 'Singapore Changi Airport', country: 'Singapore', isInternational: true },
+  { code: 'BKK', city: 'Bangkok', name: 'Suvarnabhumi Airport', country: 'Thailand', isInternational: true },
+  { code: 'LHR', city: 'London', name: 'London Heathrow Airport', country: 'United Kingdom', isInternational: true },
+  { code: 'JFK', city: 'New York', name: 'John F. Kennedy Intl Airport', country: 'United States', isInternational: true },
+  { code: 'CDG', city: 'Paris', name: 'Charles de Gaulle Airport', country: 'France', isInternational: true },
+  { code: 'DOH', city: 'Doha', name: 'Hamad International Airport', country: 'Qatar', isInternational: true },
+  { code: 'NRT', city: 'Tokyo', name: 'Narita International Airport', country: 'Japan', isInternational: true },
+  { code: 'HND', city: 'Tokyo', name: 'Haneda Airport', country: 'Japan', isInternational: true },
+  { code: 'KUL', city: 'Kuala Lumpur', name: 'Kuala Lumpur Intl Airport', country: 'Malaysia', isInternational: true },
+  { code: 'FRA', city: 'Frankfurt', name: 'Frankfurt Airport', country: 'Germany', isInternational: true },
+  { code: 'AMS', city: 'Amsterdam', name: 'Amsterdam Airport Schiphol', country: 'Netherlands', isInternational: true },
+  { code: 'SYD', city: 'Sydney', name: 'Sydney Kingsford Smith Airport', country: 'Australia', isInternational: true },
+  { code: 'YYZ', city: 'Toronto', name: 'Toronto Pearson International', country: 'Canada', isInternational: true },
+  { code: 'SFO', city: 'San Francisco', name: 'San Francisco Intl Airport', country: 'United States', isInternational: true },
+  { code: 'LAX', city: 'Los Angeles', name: 'Los Angeles Intl Airport', country: 'United States', isInternational: true }
 ];
+
+interface AirportPickerProps {
+  label: string;
+  selectedCode: string;
+  onSelect: (code: string) => void;
+  isDarkMode: boolean;
+  placeholder?: string;
+  iconColor?: string;
+}
+
+const AirportPicker: React.FC<AirportPickerProps> = ({
+  label,
+  selectedCode,
+  onSelect,
+  isDarkMode,
+  placeholder = 'Select city or airport...',
+  iconColor = 'text-sky-500'
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [activeTab, setActiveTab] = useState<'all' | 'domestic' | 'international'>('all');
+  const [apiSuggestions, setApiSuggestions] = useState<AirportOption[]>([]);
+  const [isSearchingApi, setIsSearchingApi] = useState(false);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
+
+  // Find currently selected airport info
+  const selectedAirport = useMemo(() => {
+    return POPULAR_AIRPORTS.find(a => a.code.toUpperCase() === selectedCode.toUpperCase()) || {
+      code: selectedCode.toUpperCase(),
+      city: selectedCode.toUpperCase(),
+      name: `Airport (${selectedCode.toUpperCase()})`,
+      country: ''
+    };
+  }, [selectedCode]);
+
+  // Click outside to close
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  // Debounced API autocomplete search
+  useEffect(() => {
+    if (!searchTerm || searchTerm.trim().length < 2) {
+      setApiSuggestions([]);
+      setIsSearchingApi(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearchingApi(true);
+      try {
+        const res = await fetch(`/api/serp/flights-autocomplete?q=${encodeURIComponent(searchTerm.trim())}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.suggestions && Array.isArray(data.suggestions)) {
+            const mapped: AirportOption[] = data.suggestions.map((item: any) => ({
+              code: item.airport_code || item.id || item.value || searchTerm.toUpperCase(),
+              city: item.title || item.location || searchTerm,
+              name: item.description || item.title || 'Airport',
+              country: item.location || '',
+              isInternational: true
+            }));
+            setApiSuggestions(mapped);
+          }
+        }
+      } catch (err) {
+        // Fallback gracefully
+      } finally {
+        setIsSearchingApi(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // Filter static local list
+  const filteredAirports = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    return POPULAR_AIRPORTS.filter(airport => {
+      // Tab filter
+      if (activeTab === 'domestic' && airport.isInternational) return false;
+      if (activeTab === 'international' && !airport.isInternational) return false;
+
+      // Search filter
+      if (!term) return true;
+      return (
+        airport.code.toLowerCase().includes(term) ||
+        airport.city.toLowerCase().includes(term) ||
+        airport.name.toLowerCase().includes(term) ||
+        airport.country.toLowerCase().includes(term)
+      );
+    });
+  }, [searchTerm, activeTab]);
+
+  const handleSelect = (code: string) => {
+    onSelect(code.toUpperCase());
+    setIsOpen(false);
+    setSearchTerm('');
+  };
+
+  return (
+    <div className="relative w-full" ref={dropdownRef}>
+      <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
+        <span>{label}</span>
+        <span className="text-[10px] font-mono text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 px-1.5 py-0.5 rounded">
+          {selectedAirport.code}
+        </span>
+      </label>
+
+      {/* Trigger Button */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full text-left rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-all flex items-center justify-between focus:outline-hidden focus:ring-2 focus:ring-sky-500 cursor-pointer ${
+          isDarkMode 
+            ? 'bg-slate-800/90 border-slate-700 text-white hover:border-sky-500/50' 
+            : 'bg-slate-50 border-slate-300 text-slate-900 hover:border-sky-400'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 truncate">
+          <Plane className={`w-4 h-4 shrink-0 ${iconColor}`} />
+          <div className="truncate">
+            <span className="font-bold text-slate-900 dark:text-white">
+              {selectedAirport.city}
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 ml-1.5 font-normal truncate hidden sm:inline">
+              ({selectedAirport.code})
+            </span>
+          </div>
+        </div>
+        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform duration-200 text-slate-400 ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {/* Dropdown Menu */}
+      {isOpen && (
+        <div 
+          className={`absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border shadow-xl backdrop-blur-md transition-all animate-in fade-in zoom-in-95 duration-150 p-3 min-w-[300px] sm:min-w-[340px] ${
+            isDarkMode 
+              ? 'bg-slate-900/95 border-slate-700 text-white shadow-black/60' 
+              : 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-300/60'
+          }`}
+        >
+          {/* Search Box */}
+          <div className="relative mb-2.5">
+            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              autoFocus
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search city, airport name, or IATA code (e.g. DEL, Mumbai)..."
+              className={`w-full pl-9 pr-8 py-2 rounded-xl text-xs font-medium border transition-colors outline-hidden ${
+                isDarkMode 
+                  ? 'bg-slate-800/90 border-slate-700 text-white placeholder:text-slate-500 focus:border-sky-500' 
+                  : 'bg-slate-100 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-sky-500'
+              }`}
+            />
+            {searchTerm && (
+              <button 
+                type="button"
+                onClick={() => setSearchTerm('')} 
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Category Tabs */}
+          <div className="flex items-center gap-1.5 mb-2.5 pb-2 border-b border-slate-200 dark:border-slate-800 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                activeTab === 'all'
+                  ? 'bg-sky-500 text-white font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              All Hubs ({POPULAR_AIRPORTS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('domestic')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1 ${
+                activeTab === 'domestic'
+                  ? 'bg-sky-500 text-white font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span>🇮🇳 India Domestic</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('international')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1 ${
+                activeTab === 'international'
+                  ? 'bg-sky-500 text-white font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Globe className="w-3 h-3" />
+              <span>International</span>
+            </button>
+          </div>
+
+          {/* Options List */}
+          <div className="max-h-60 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+            {isSearchingApi && (
+              <div className="py-2 px-3 flex items-center gap-2 text-xs text-sky-500">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Searching live global airports...</span>
+              </div>
+            )}
+
+            {/* Live API suggestions */}
+            {apiSuggestions.length > 0 && (
+              <div className="mb-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-500 dark:text-sky-400 px-2 py-1 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Live Airport Suggestions</span>
+                </div>
+                {apiSuggestions.map((item, idx) => (
+                  <button
+                    key={`api-${item.code}-${idx}`}
+                    type="button"
+                    onClick={() => handleSelect(item.code)}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                      selectedCode.toUpperCase() === item.code.toUpperCase()
+                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold border border-sky-500/30'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="truncate pr-2">
+                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <MapPin className="w-3 h-3 text-sky-500 shrink-0" />
+                        <span className="truncate">{item.city}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate pl-4.5">
+                        {item.name}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded text-[11px]">
+                      {item.code}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Static Directory Results */}
+            {filteredAirports.length > 0 ? (
+              filteredAirports.map(airport => {
+                const isSelected = selectedCode.toUpperCase() === airport.code.toUpperCase();
+                return (
+                  <button
+                    key={airport.code}
+                    type="button"
+                    onClick={() => handleSelect(airport.code)}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 font-semibold border border-sky-500/30'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <div className="truncate pr-2">
+                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <MapPin className="w-3 h-3 text-sky-500 shrink-0" />
+                        <span className="truncate">{airport.city}</span>
+                        {airport.isInternational && (
+                          <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1 py-0.2 rounded font-normal">
+                            {airport.country}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate pl-4.5">
+                        {airport.name}
+                      </div>
+                    </div>
+                    <span className={`shrink-0 font-mono font-bold px-2 py-0.5 rounded text-[11px] ${
+                      isSelected 
+                        ? 'bg-sky-500 text-white' 
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+                    }`}>
+                      {airport.code}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="py-4 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+                  No preset airport matched "{searchTerm}"
+                </p>
+                {searchTerm.trim().length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelect(searchTerm.trim())}
+                    className="px-3 py-1.5 bg-sky-500 hover:bg-sky-600 text-white text-xs rounded-xl font-medium transition-colors cursor-pointer"
+                  >
+                    Use "{searchTerm.toUpperCase()}" as Airport Code
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const FlightsSection: React.FC<FlightsSectionProps> = ({
   isDarkMode,
@@ -273,7 +631,7 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b pb-6 border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <div className="w-9 h-9 rounded-xl bg-navy-900 dark:bg-sky-500 text-white dark:text-navy-950 flex items-center justify-center shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-sky-500 text-white dark:text-slate-950 flex items-center justify-center shadow-xs">
                 <Plane className="w-5 h-5 transform -rotate-45" />
               </div>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 flex items-center gap-1">
@@ -310,8 +668,8 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 onClick={() => setTripType('2')}
                 className={`px-3 py-1.5 rounded-xl font-medium text-xs sm:text-sm transition-colors cursor-pointer ${
                   tripType === '2'
-                    ? 'bg-navy-900 text-white dark:bg-sky-500 dark:text-navy-950 shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 One way
@@ -321,8 +679,8 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 onClick={() => setTripType('1')}
                 className={`px-3 py-1.5 rounded-xl font-medium text-xs sm:text-sm transition-colors cursor-pointer ${
                   tripType === '1'
-                    ? 'bg-navy-900 text-white dark:bg-sky-500 dark:text-navy-950 shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 Round trip
@@ -379,26 +737,13 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-5 items-end">
             {/* Origin Airport */}
             <div className="md:col-span-3">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                From (Origin)
-              </label>
-              <div className="relative">
-                <select
-                  value={departureCode}
-                  onChange={(e) => setDepartureCode(e.target.value)}
-                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-all focus:outline-hidden focus:ring-2 focus:ring-sky-500 ${
-                    isDarkMode 
-                      ? 'bg-slate-800/80 border-slate-700 text-white' 
-                      : 'bg-slate-50 border-slate-300 text-slate-900'
-                  }`}
-                >
-                  {POPULAR_AIRPORTS.map(apt => (
-                    <option key={`from-${apt.code}`} value={apt.code}>
-                      {apt.city} ({apt.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AirportPicker
+                label="From (Origin)"
+                selectedCode={departureCode}
+                onSelect={(code) => setDepartureCode(code)}
+                isDarkMode={isDarkMode}
+                iconColor="text-sky-500"
+              />
             </div>
 
             {/* Swap Button */}
@@ -415,26 +760,13 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
 
             {/* Destination Airport */}
             <div className="md:col-span-3">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                To (Destination)
-              </label>
-              <div className="relative">
-                <select
-                  value={arrivalCode}
-                  onChange={(e) => setArrivalCode(e.target.value)}
-                  className={`w-full rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition-all focus:outline-hidden focus:ring-2 focus:ring-sky-500 ${
-                    isDarkMode 
-                      ? 'bg-slate-800/80 border-slate-700 text-white' 
-                      : 'bg-slate-50 border-slate-300 text-slate-900'
-                  }`}
-                >
-                  {POPULAR_AIRPORTS.map(apt => (
-                    <option key={`to-${apt.code}`} value={apt.code}>
-                      {apt.city} ({apt.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AirportPicker
+                label="To (Destination)"
+                selectedCode={arrivalCode}
+                onSelect={(code) => setArrivalCode(code)}
+                isDarkMode={isDarkMode}
+                iconColor="text-emerald-500"
+              />
             </div>
 
             {/* Outbound Date */}
@@ -485,7 +817,7 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 type="button"
                 onClick={() => handleSearch()}
                 disabled={isLoading}
-                className="w-full h-[42px] rounded-xl bg-navy-900 hover:bg-navy-800 text-white dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-navy-950 font-semibold text-sm transition-all shadow-xs disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 font-semibold text-sm transition-all shadow-xs disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -514,7 +846,7 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 onClick={() => handleSelectQuickRoute(qr.from, qr.to)}
                 className={`text-xs px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                   departureCode === qr.from && arrivalCode === qr.to
-                    ? 'bg-navy-900 text-white dark:bg-sky-500 dark:text-navy-950 font-semibold'
+                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 font-semibold'
                     : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium border border-slate-200 dark:border-transparent'
                 }`}
               >
@@ -779,9 +1111,9 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  {filteredBestFlights.map(flight => (
+                  {filteredBestFlights.map((flight, idx) => (
                     <FlightCard
-                      key={flight.id}
+                      key={`best_${flight.id}_${idx}`}
                       flight={flight}
                       isDarkMode={isDarkMode}
                       isExpanded={expandedFlightId === flight.id}
@@ -802,9 +1134,9 @@ export const FlightsSection: React.FC<FlightsSectionProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  {filteredOtherFlights.map(flight => (
+                  {filteredOtherFlights.map((flight, idx) => (
                     <FlightCard
-                      key={flight.id}
+                      key={`other_${flight.id}_${idx}`}
                       flight={flight}
                       isDarkMode={isDarkMode}
                       isExpanded={expandedFlightId === flight.id}
@@ -900,7 +1232,7 @@ const FlightCard: React.FC<FlightCardProps> = ({
                 className="w-10 h-10 object-contain rounded-xl p-1 bg-white border border-slate-300 dark:border-slate-700 shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-navy-900 dark:bg-sky-500 text-white dark:text-navy-950 flex items-center justify-center font-bold text-sm shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-sky-500 text-white dark:text-slate-950 flex items-center justify-center font-bold text-sm shrink-0">
                 {flight.airline.slice(0, 2).toUpperCase()}
               </div>
             )}
@@ -1011,7 +1343,7 @@ const FlightCard: React.FC<FlightCardProps> = ({
                   href={flight.booking_link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-navy-950 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <span>View / Book</span>
                   <ExternalLink className="w-3.5 h-3.5" />

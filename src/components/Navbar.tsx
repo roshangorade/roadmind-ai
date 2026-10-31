@@ -14,11 +14,18 @@ import {
   Bus,
   Plane,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Ticket,
   Wallet,
   LogOut,
   Briefcase,
-  GraduationCap
+  GraduationCap,
+  Info,
+  Newspaper,
+  ShieldAlert,
+  Clock,
+  Users
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -53,6 +60,60 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const navScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const isAdmin = currentUser?.role === 'ADMIN';
+
+  // Navigation items: User Panel for logged in users, Admin Panel strictly for ADMIN role
+  const navItems = [
+    { id: 'home', label: 'Explore', icon: Compass },
+    { id: 'ai-planner', label: 'AI Planner', icon: Sparkles, badge: 'AI' },
+    { id: 'community-alerts', label: 'Safety Alerts', icon: ShieldAlert, badge: '🚨' },
+    { id: 'travel-history', label: 'Travel History', icon: Clock },
+    { id: 'guardian-mode', label: 'Guardian Mode', icon: ShieldCheck, badge: 'Family' },
+    { id: 'friend-discovery', label: 'Travel Buddies', icon: Users },
+    { id: 'monitoring-ii', label: 'Monitoring-II Hub', icon: Sparkles, badge: 'NEW 🔥' },
+    { id: 'categories', label: 'Destinations', icon: MapPin },
+    { id: 'hotels', label: 'Stays', icon: Hotel },
+    { id: 'flights', label: 'Flights', icon: Plane },
+    { id: 'food', label: 'Food', icon: Utensils },
+    { id: 'transport', label: 'Commute', icon: Bus },
+    { id: 'news', label: 'News', icon: Newspaper, badge: 'Live' },
+    { id: 'weather', label: 'Weather', icon: CloudSun },
+    ...(currentUser ? [{ id: 'dashboard', label: 'User Panel', icon: User }] : []),
+    ...(isAdmin ? [{ id: 'admin', label: 'Admin Panel', icon: ShieldCheck, badge: 'ADMIN' }] : [])
+  ];
+
+  // Check scroll position for manual scroll indicators/buttons
+  const checkNavScroll = () => {
+    if (navScrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = navScrollRef.current;
+      setCanScrollLeft(scrollLeft > 4);
+      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 4);
+    }
+  };
+
+  useEffect(() => {
+    checkNavScroll();
+    const el = navScrollRef.current;
+    if (el) {
+      el.addEventListener('scroll', checkNavScroll, { passive: true });
+      window.addEventListener('resize', checkNavScroll);
+      return () => {
+        el.removeEventListener('scroll', checkNavScroll);
+        window.removeEventListener('resize', checkNavScroll);
+      };
+    }
+  }, [navItems.length]);
+
+  const scrollNav = (direction: 'left' | 'right') => {
+    if (navScrollRef.current) {
+      const scrollDistance = direction === 'left' ? -220 : 220;
+      navScrollRef.current.scrollBy({ left: scrollDistance, behavior: 'smooth' });
+    }
+  };
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -64,23 +125,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const isAdmin = currentUser?.role === 'ADMIN';
-
-  // Navigation items: User Panel for logged in users, Admin Panel strictly for ADMIN role
-  const navItems = [
-    { id: 'home', label: 'Explore', icon: Compass },
-    { id: 'ai-planner', label: 'AI Planner', icon: Sparkles, badge: 'AI' },
-    { id: 'categories', label: 'Destinations', icon: MapPin },
-    { id: 'hotels', label: 'Stays', icon: Hotel },
-    { id: 'flights', label: 'Flights', icon: Plane },
-    { id: 'food', label: 'Food', icon: Utensils },
-    { id: 'transport', label: 'Commute', icon: Bus },
-    { id: 'weather', label: 'Weather', icon: CloudSun },
-    { id: 'careers', label: 'Careers', icon: Briefcase },
-    ...(currentUser ? [{ id: 'dashboard', label: 'User Panel', icon: User }] : []),
-    ...(isAdmin ? [{ id: 'admin', label: 'Admin Panel', icon: ShieldCheck, badge: 'ADMIN' }] : [])
-  ];
 
   const currencies = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'];
 
@@ -95,66 +139,125 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-md border-b transition-colors duration-200 shadow-xs ${
       isDarkMode 
         ? 'bg-[#0B1120]/95 border-slate-800 text-slate-100' 
-        : 'bg-white/95 border-slate-200/80 text-slate-900'
+        : 'bg-white/95 border-slate-200 text-slate-900'
     }`}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-2 sm:gap-3">
-          {/* Logo */}
+          {/* Brand Logo */}
           <div 
+            id="navbar-brand-logo"
             className="flex items-center gap-2.5 cursor-pointer group shrink-0"
             onClick={() => handleTabSelect('home')}
           >
             <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-sky-600 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform">
-              <Compass className="w-5 h-5 text-sky-400 dark:text-white animate-spin-slow" />
+              <Compass className="w-5 h-5 text-sky-400 dark:text-white" />
             </div>
             <div>
               <div className="flex items-center gap-1">
-                <span className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                   TripNova
                 </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-mono">
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 border border-sky-300 dark:border-sky-800 font-mono">
                   AI
                 </span>
               </div>
-              <p className="text-[9px] font-bold tracking-wide uppercase text-slate-600 dark:text-slate-300 hidden sm:block">
-                Smart Travel Planner
+              <p className="text-[9px] font-bold tracking-wide uppercase text-slate-600 dark:text-slate-400 hidden sm:block">
+                Smart Travel Platform
               </p>
             </div>
           </div>
 
-          {/* Desktop Navigation Links - Flexible container with smooth shrink/scroll */}
-          <nav className="hidden lg:flex items-center gap-1 overflow-x-auto no-scrollbar shrink min-w-0 py-1 px-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  id={`nav-link-${item.id}`}
-                  onClick={() => handleTabSelect(item.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    isActive
-                      ? isDarkMode
-                        ? 'bg-slate-800 text-white font-bold'
-                        : 'bg-slate-100 text-slate-900 font-bold'
-                      : isDarkMode
-                        ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                        : 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-sky-500' : 'text-slate-600 dark:text-slate-400'}`} />
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Middle Navigation Links with Manual Left/Right Scroll Controls */}
+          <div className="flex-1 min-w-0 flex items-center relative mx-1.5 sm:mx-3 overflow-hidden">
+            {/* Manual Left Scroll Button */}
+            {canScrollLeft && (
+              <button
+                type="button"
+                onClick={() => scrollNav('left')}
+                className={`absolute left-0 z-20 w-6 h-8 flex items-center justify-center rounded-r-lg backdrop-blur-md shadow-md border-r border-y transition-all cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-900/95 border-slate-700 text-sky-400 hover:text-white hover:bg-slate-800'
+                    : 'bg-white/95 border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-slate-300/50'
+                }`}
+                title="Scroll navigation left"
+                aria-label="Scroll left"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
 
-          {/* Right Action Controls - shrink-0 & ml-auto so it NEVER overflows out of screen */}
+            {/* Scrollable Track */}
+            <nav
+              ref={navScrollRef}
+              className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto scroll-smooth py-1 px-1 w-full no-scrollbar select-none"
+              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`nav-link-${item.id}`}
+                    onClick={() => handleTabSelect(item.id)}
+                    className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      isActive
+                        ? isDarkMode
+                          ? 'bg-slate-800 text-white font-bold shadow-xs'
+                          : 'bg-slate-100 text-slate-900 font-bold border border-slate-200 shadow-xs'
+                        : isDarkMode
+                          ? 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                          : 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-sky-500 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'}`} />
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* About Us / Project Link */}
+              {onOpenAboutUs && (
+                <button
+                  id="nav-about-us-btn"
+                  onClick={onOpenAboutUs}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                    isDarkMode
+                      ? 'border-amber-800/60 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40'
+                      : 'border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100'
+                  }`}
+                  title="About TripNova.ai (Final Year B.Tech Project)"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>About Us</span>
+                </button>
+              )}
+            </nav>
+
+            {/* Manual Right Scroll Button */}
+            {canScrollRight && (
+              <button
+                type="button"
+                onClick={() => scrollNav('right')}
+                className={`absolute right-0 z-20 w-6 h-8 flex items-center justify-center rounded-l-lg backdrop-blur-md shadow-md border-l border-y transition-all cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-900/95 border-slate-700 text-sky-400 hover:text-white hover:bg-slate-800'
+                    : 'bg-white/95 border-slate-300 text-slate-700 hover:text-slate-900 hover:bg-slate-100 shadow-slate-300/50'
+                }`}
+                title="Scroll navigation right"
+                aria-label="Scroll right"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Right Action Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
             {/* Currency Selector */}
             <select
@@ -164,7 +267,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg border cursor-pointer focus:outline-hidden ${
                 isDarkMode 
                   ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-600' 
-                  : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400'
+                  : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400 shadow-xs'
               }`}
             >
               {currencies.map(c => (
@@ -176,14 +279,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="dark-mode-toggle"
               onClick={() => setIsDarkMode(!isDarkMode)}
-              title="Toggle theme"
+              title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                 isDarkMode 
                   ? 'bg-slate-900 border-slate-700 text-amber-400 hover:bg-slate-800' 
-                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 shadow-xs'
               }`}
             >
-              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-slate-700" />}
+              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4 text-slate-800" />}
             </button>
 
             {/* Wishlist Button */}
@@ -193,13 +296,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`relative p-2 rounded-lg border transition-colors cursor-pointer ${
                 isDarkMode 
                   ? 'bg-slate-900 border-slate-700 text-rose-400 hover:bg-slate-800' 
-                  : 'bg-white border-slate-200 text-rose-600 hover:bg-slate-50'
+                  : 'bg-white border-slate-300 text-rose-600 hover:bg-slate-100 shadow-xs'
               }`}
               title="Saved Wishlist"
             >
               <Heart className="w-4 h-4 fill-rose-500/20" />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
                   {wishlistCount}
                 </span>
               )}
@@ -215,19 +318,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Plan with AI</span>
             </button>
 
-            {/* About Project Button */}
-            {onOpenAboutUs && (
-              <button
-                id="header-about-us-cta"
-                onClick={onOpenAboutUs}
-                className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300 hover:bg-amber-500/20 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                title="About TripNova.ai B.Tech Project & Team"
-              >
-                <GraduationCap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>About Project</span>
-              </button>
-            )}
-
             {/* AUTHENTICATION CONTROLS */}
             {currentUser ? (
               /* LOGGED-IN: Avatar Button with Interactive Dropdown Menu */
@@ -238,7 +328,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`flex items-center gap-2 p-1 pl-2.5 pr-2 rounded-full border transition-all cursor-pointer ${
                     isDarkMode 
                       ? 'border-slate-700 bg-slate-800 text-white hover:bg-slate-700' 
-                      : 'border-slate-200 bg-slate-100 text-slate-800 hover:bg-slate-200'
+                      : 'border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200 shadow-xs'
                   }`}
                   title="Profile & Member Menu"
                 >
@@ -253,16 +343,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform ${profileDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
 
-                {/* Profile Dropdown Menu - constrained to screen width */}
+                {/* Profile Dropdown Menu */}
                 {profileDropdownOpen && (
-                  <div className={`absolute right-0 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100 ${
-                    isDarkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+                  <div className={`absolute right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100 ${
+                    isDarkMode ? 'bg-slate-900 border-slate-700 text-white shadow-slate-950/60' : 'bg-white border-slate-200 text-slate-900 shadow-xl'
                   }`}>
                     {/* User Info Header */}
                     <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                      <p className="text-xs font-bold font-serif-editorial truncate">{currentUser.name}</p>
-                      <p className="text-[10px] text-slate-600 dark:text-slate-400 font-medium truncate">{currentUser.email}</p>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[9px] font-black border border-emerald-500/20 uppercase tracking-wider">
+                      <p className="text-xs font-bold truncate text-slate-900 dark:text-white">{currentUser.name}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium truncate">{currentUser.email}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[9px] font-black border border-emerald-500/30 uppercase tracking-wider">
                         {currentUser.role}
                       </span>
                     </div>
@@ -271,7 +361,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <div className="py-1 text-xs font-semibold">
                       <button
                         onClick={() => handleTabSelect('dashboard', 'trips')}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Briefcase className="w-4 h-4 text-blue-500" />
                         <span>My Trips</span>
@@ -279,7 +369,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                       <button
                         onClick={() => handleTabSelect('dashboard', 'bookings')}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Ticket className="w-4 h-4 text-emerald-500" />
                         <span>My Bookings</span>
@@ -287,7 +377,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                       <button
                         onClick={() => handleTabSelect('dashboard', 'tickets')}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Ticket className="w-4 h-4 text-purple-500" />
                         <span>E-Tickets</span>
@@ -298,7 +388,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setProfileDropdownOpen(false);
                           onOpenWishlist();
                         }}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Heart className="w-4 h-4 text-rose-500" />
                         <span>Favorites ({wishlistCount})</span>
@@ -310,7 +400,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           if (onOpenExpenses) onOpenExpenses();
                           else handleTabSelect('ai-planner');
                         }}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <Wallet className="w-4 h-4 text-amber-500" />
                         <span>Expenses</span>
@@ -318,11 +408,24 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                       <button
                         onClick={() => handleTabSelect('dashboard', 'profile')}
-                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
                         <User className="w-4 h-4 text-sky-500" />
                         <span>User Panel & Profile</span>
                       </button>
+
+                      {onOpenAboutUs && (
+                        <button
+                          onClick={() => {
+                            setProfileDropdownOpen(false);
+                            onOpenAboutUs();
+                          }}
+                          className="w-full px-4 py-2 text-left flex items-center gap-2.5 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors font-medium"
+                        >
+                          <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          <span>About Project & Team</span>
+                        </button>
+                      )}
 
                       {isAdmin && (
                         <button
@@ -332,19 +435,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                           <ShieldCheck className="w-4 h-4 text-amber-500" />
                           <span>Admin Panel</span>
                           <span className="ml-auto text-[9px] bg-amber-500/20 text-amber-600 dark:text-amber-300 px-1.5 py-0.5 rounded-full uppercase">Admin</span>
-                        </button>
-                      )}
-
-                      {onOpenAboutUs && (
-                        <button
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            onOpenAboutUs();
-                          }}
-                          className="w-full px-4 py-2 text-left flex items-center gap-2.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-amber-800 dark:text-amber-300 font-bold"
-                        >
-                          <GraduationCap className="w-4 h-4 text-amber-500" />
-                          <span>About Project & Team</span>
                         </button>
                       )}
                     </div>
@@ -366,12 +456,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </div>
             ) : (
-              /* LOGGED-OUT: Clear Distinct "Log in" and "Sign up" Buttons */
+              /* LOGGED-OUT: Distinct "Log in" and "Sign up" Buttons */
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   id="navbar-login-button"
                   onClick={() => onOpenAuth('signin')}
-                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shadow-xs"
                 >
                   Log in
                 </button>
@@ -379,7 +469,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   id="navbar-signup-button"
                   onClick={() => onOpenAuth('signup')}
-                  className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white dark:bg-sky-600 dark:hover:bg-sky-500 text-xs font-semibold transition-colors shadow-xs cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white dark:bg-sky-600 dark:hover:bg-sky-500 text-xs font-bold transition-colors shadow-xs cursor-pointer"
                 >
                   Sign up
                 </button>
@@ -390,7 +480,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="mobile-menu-toggle"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="xl:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="xl:hidden p-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+              title="Open Navigation Menu"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 {mobileMenuOpen ? (
@@ -401,30 +492,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               </svg>
             </button>
           </div>
-        </div>
-
-        {/* Mobile Horizontal Scroll Category Bar */}
-        <div className="xl:hidden flex items-center gap-1.5 overflow-x-auto py-2 border-t border-slate-200 dark:border-slate-800/80 no-scrollbar">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => handleTabSelect(item.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors shrink-0 border cursor-pointer ${
-                  isActive
-                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-sky-600 dark:border-sky-600 shadow-xs'
-                    : isDarkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-300'
-                      : 'bg-white border-slate-200 text-slate-700'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
         </div>
 
         {/* Mobile Expanded Dropdown Drawer */}
@@ -440,7 +507,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-medium text-left cursor-pointer ${
                       activeTab === item.id
                         ? 'bg-slate-900 text-white dark:bg-sky-600'
-                        : isDarkMode ? 'text-slate-200 bg-slate-800/60 hover:bg-slate-800' : 'text-slate-700 bg-slate-100 hover:bg-slate-200'
+                        : isDarkMode ? 'text-slate-200 bg-slate-800/60 hover:bg-slate-800' : 'text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -448,21 +515,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 );
               })}
+              {onOpenAboutUs && (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAboutUs();
+                  }}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-medium text-left cursor-pointer border ${
+                    isDarkMode 
+                      ? 'bg-amber-950/30 border-amber-800/60 text-amber-300' 
+                      : 'bg-amber-50 border-amber-300 text-amber-900'
+                  }`}
+                >
+                  <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>About Us</span>
+                </button>
+              )}
             </div>
-
-            {/* Mobile About Us Button */}
-            {onOpenAboutUs && (
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenAboutUs();
-                }}
-                className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300 text-xs font-bold transition-colors cursor-pointer"
-              >
-                <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>About TripNova (B.Tech Final Year Project)</span>
-              </button>
-            )}
 
             {/* Mobile Auth CTAs if logged out */}
             {!currentUser && (

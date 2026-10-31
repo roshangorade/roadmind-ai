@@ -41,8 +41,8 @@ export const FeedbackForm: React.FC = () => {
           <MessageSquare className="w-6 h-6 text-blue-600" />
         </div>
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 font-serif-editorial">Help us improve</h2>
-          <p className="text-slate-600 font-medium text-sm">TripNova Beta Feedback</p>
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white font-serif-editorial">Help us improve</h2>
+          <p className="text-slate-600 dark:text-slate-400 font-medium text-sm">TripNova.ai Platform Feedback</p>
         </div>
       </div>
 

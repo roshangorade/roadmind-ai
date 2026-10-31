@@ -147,7 +147,7 @@ export const TravelCategories: React.FC<TravelCategoriesProps> = ({ isDarkMode, 
                     <img src={hotel.image} alt={hotel.name} className="w-12 h-12 rounded-lg object-cover" />
                     <div>
                       <div className="text-xs font-semibold text-slate-900 dark:text-white">{hotel.name}</div>
-                      <div className="text-xs text-slate-600 dark:text-slate-400">{hotel.type} • ₹{hotel.pricePerNightINR.toLocaleString('en-IN')}/night</div>
+                      <div className="text-xs text-slate-600 dark:text-slate-400">{hotel.type} • ₹{(hotel.pricePerNightINR || 0).toLocaleString('en-IN')}/night</div>
                     </div>
                   </div>
                 ))}

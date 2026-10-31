@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserProfile, TravelItinerary } from '../types';
 import {
   User,
@@ -21,7 +21,14 @@ import {
   LogOut,
   Sparkles,
   KeyRound,
-  FileText
+  FileText,
+  Building2,
+  QrCode,
+  Printer,
+  Ticket,
+  MessageSquare,
+  AlertCircle,
+  Trash2
 } from 'lucide-react';
 
 interface UserDashboardProps {
@@ -32,6 +39,7 @@ interface UserDashboardProps {
   onUpdateProfile: (updated: UserProfile) => void;
   onLogout: () => void;
   onOpenAuthModal: () => void;
+  onNavigateTab?: (tab: string) => void;
 }
 
 export const UserDashboard: React.FC<UserDashboardProps> = ({
@@ -41,7 +49,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   currentUser,
   onUpdateProfile,
   onLogout,
-  onOpenAuthModal
+  onOpenAuthModal,
+  onNavigateTab
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -76,12 +85,11 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     }
   );
 
-  // Sync if currentUser prop updates
-  React.useEffect(() => {
-    if (currentUser) {
-      setFormData(currentUser);
-    }
-  }, [currentUser]);
+  // Bookings & Tickets State
+  const [myBookings, setMyBookings] = useState<any[]>([]);
+  const [myTickets, setMyTickets] = useState<any[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<any | null>(null);
+  const [isLoadingData, setIsLoadingData] = useState(false);
 
   const avatarPresets = [
     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
@@ -92,7 +100,82 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=200&q=80'
   ];
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Sync if currentUser prop updates
+  React.useEffect(() => {
+    if (currentUser) {
+      setFormData(currentUser);
+    }
+  }, [currentUser]);
+
+  // Fetch real database bookings and support tickets
+  useEffect(() => {
+    const fetchUserData = async () => {
+      setIsLoadingData(true);
+      const token = localStorage.getItem('tripnova_token');
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      try {
+        const [bookRes, tickRes] = await Promise.all([
+          fetch('/api/bookings/my-bookings', { headers }),
+          fetch('/api/support/my-tickets', { headers })
+        ]);
+
+        if (bookRes.ok) {
+          const bData = await bookRes.json().catch(() => null);
+          if (bData && bData.success) setMyBookings(Array.isArray(bData.bookings) ? bData.bookings : []);
+        }
+
+        if (tickRes.ok) {
+          const tData = await tickRes.json().catch(() => null);
+          if (tData && tData.success) setMyTickets(Array.isArray(tData.tickets) ? tData.tickets : []);
+        }
+      } catch (err) {
+        console.error('Error loading user records:', err);
+      } finally {
+        setIsLoadingData(false);
+      }
+    };
+
+    fetchUserData();
+  }, [currentUser]);
+
+  const handleCancelBooking = async (bookingId: number) => {
+    if (!window.confirm('Are you sure you want to cancel this booking? If already paid, a full refund will be initiated.')) return;
+    const token = localStorage.getItem('tripnova_token');
+    try {
+      // Check if booking has payment to refund
+      const booking = myBookings.find(b => b.id === bookingId);
+      if (booking && (booking.paymentStatus === 'PAID' || booking.status === 'PAYMENT_CONFIRMED' || booking.status === 'CONFIRMED')) {
+        await fetch(`/api/payments/refund`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            paymentId: booking.paymentId || booking.id,
+            reason: 'User requested cancellation from dashboard'
+          })
+        });
+      }
+
+      const res = await fetch(`/api/bookings/${bookingId}/cancel`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        }
+      });
+      if (res.ok) {
+        setMyBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: 'CANCELLED', paymentStatus: 'REFUNDED' } : b));
+      }
+    } catch (err) {
+      console.error('Cancel booking error:', err);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const computedName = `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim() || formData.username;
     const updated: UserProfile = {
@@ -100,7 +183,26 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       name: computedName,
       avatar: formData.profileImage
     };
+
+    // Save to PostgreSQL backend
+    const token = localStorage.getItem('tripnova_token');
+    if (token) {
+      try {
+        await fetch('/api/auth/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(updated)
+        });
+      } catch (err) {
+        console.error('Profile sync error:', err);
+      }
+    }
+
     onUpdateProfile(updated);
+    localStorage.setItem('tripnova_user', JSON.stringify(updated));
     setSaveSuccess(true);
     setIsEditing(false);
     setTimeout(() => setSaveSuccess(false), 3000);
@@ -639,6 +741,77 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
         </div>
 
+        {/* Monitoring-II Feature Hub in User Dashboard */}
+        <div className={`p-6 rounded-2xl border ${
+          isDarkMode ? 'bg-[#131E32] border-slate-800' : 'bg-gradient-to-r from-indigo-50/70 via-white to-purple-50/70 border-indigo-200 shadow-xs'
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <span className="text-[11px] font-extrabold uppercase text-indigo-600 dark:text-indigo-400 tracking-wider">
+                Monitoring-II Smart Safety & Social Hub
+              </span>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Personalized Travel Intelligence & Controls
+              </h3>
+            </div>
+            {onNavigateTab && (
+              <button
+                onClick={() => onNavigateTab('monitoring-ii')}
+                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 self-start sm:self-auto"
+              >
+                <span>View Full Presentation Matrix</span>
+                <span>→</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <button
+              onClick={() => onNavigateTab && onNavigateTab('community-alerts')}
+              className={`p-3.5 rounded-xl border text-left transition-all hover:scale-[1.02] ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 hover:border-rose-500' : 'bg-white border-slate-200 hover:border-rose-400 shadow-xs'
+              }`}
+            >
+              <div className="text-lg mb-1">🚨</div>
+              <strong className="block text-slate-900 dark:text-white font-bold">Community Alerts</strong>
+              <span className="text-[11px] text-slate-500">Report & verify road hazards</span>
+            </button>
+
+            <button
+              onClick={() => onNavigateTab && onNavigateTab('travel-history')}
+              className={`p-3.5 rounded-xl border text-left transition-all hover:scale-[1.02] ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 hover:border-indigo-500' : 'bg-white border-slate-200 hover:border-indigo-400 shadow-xs'
+              }`}
+            >
+              <div className="text-lg mb-1">📍</div>
+              <strong className="block text-slate-900 dark:text-white font-bold">Travel History</strong>
+              <span className="text-[11px] text-slate-500">Past routes & AI insights</span>
+            </button>
+
+            <button
+              onClick={() => onNavigateTab && onNavigateTab('guardian-mode')}
+              className={`p-3.5 rounded-xl border text-left transition-all hover:scale-[1.02] ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 hover:border-emerald-500' : 'bg-white border-slate-200 hover:border-emerald-400 shadow-xs'
+              }`}
+            >
+              <div className="text-lg mb-1">👨‍👩‍👧</div>
+              <strong className="block text-slate-900 dark:text-white font-bold">Guardian Mode</strong>
+              <span className="text-[11px] text-slate-500">Consent-based family safety</span>
+            </button>
+
+            <button
+              onClick={() => onNavigateTab && onNavigateTab('friend-discovery')}
+              className={`p-3.5 rounded-xl border text-left transition-all hover:scale-[1.02] ${
+                isDarkMode ? 'bg-slate-900 border-slate-800 hover:border-cyan-500' : 'bg-white border-slate-200 hover:border-cyan-400 shadow-xs'
+              }`}
+            >
+              <div className="text-lg mb-1">👥</div>
+              <strong className="block text-slate-900 dark:text-white font-bold">Travel Buddies</strong>
+              <span className="text-[11px] text-slate-500">Opt-in destination discovery</span>
+            </button>
+          </div>
+        </div>
+
         {/* Saved & Generated Itineraries Section */}
         <div>
           <div className="flex justify-between items-center mb-4">
@@ -654,30 +827,163 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {savedItineraries.map((trip) => (
+              {(savedItineraries || []).map((trip, tripIdx) => (
                 <div
-                  key={trip.id}
-                  onClick={() => onOpenItinerary(trip)}
-                  className={`p-5 rounded-2xl border cursor-pointer hover:border-slate-400 dark:hover:border-slate-700 transition-all hover:shadow-sm ${
+                  key={`${trip.id || 'trip'}_${tripIdx}`}
+                  className={`p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
                     isDarkMode ? 'bg-[#131E32] border-slate-800' : 'bg-white border-slate-200/90 shadow-xs'
                   }`}
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="px-2.5 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-semibold">
-                      {trip.durationDays} Days Trip
-                    </span>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      ₹{trip.totalEstimatedCostINR?.toLocaleString('en-IN') || '12,500'}
-                    </span>
+                  <div>
+                    <div className="flex justify-between items-start mb-2">
+                      <span className="px-2.5 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-semibold">
+                        {trip.durationDays} Days Trip
+                      </span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        ₹{trip.totalEstimatedCostINR?.toLocaleString('en-IN') || '12,500'}
+                      </span>
+                    </div>
+
+                    <h4 className="font-bold text-base text-slate-900 dark:text-white">{trip.title}</h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-1">From {trip.origin} to {trip.destination}</p>
                   </div>
 
-                  <h4 className="font-bold text-base text-slate-900 dark:text-white">{trip.title}</h4>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-1">From {trip.origin} to {trip.destination}</p>
+                  <div className="flex gap-2 pt-4 mt-4 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => onOpenItinerary(trip)}
+                      className="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs text-center cursor-pointer shadow-xs transition-colors"
+                    >
+                      View & Manage Trip
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
+
+        {/* My Bookings & Reservations Section */}
+        <div>
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+              <Ticket className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+              <span>My Reservations & E-Tickets</span>
+            </h3>
+            <span className="text-xs text-slate-700 dark:text-slate-400 font-semibold">{myBookings.length} Bookings</span>
+          </div>
+
+          {myBookings.length === 0 ? (
+            <div className={`p-8 rounded-2xl border text-center text-xs text-slate-600 dark:text-slate-400 font-medium ${
+              isDarkMode ? 'bg-[#131E32] border-slate-800' : 'bg-white border-slate-300'
+            }`}>
+              No bookings made yet. Explore the <strong className="text-sky-600 dark:text-sky-400 font-bold">Hotels & Stays</strong> section to reserve your next retreat!
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {(myBookings || []).map((bk, bkIdx) => (
+                <div
+                  key={`${bk.id || 'bk'}_${bkIdx}`}
+                  className={`p-5 rounded-2xl border transition-all flex flex-col justify-between ${
+                    isDarkMode ? 'bg-[#131E32] border-slate-800' : 'bg-white border-slate-200/90 shadow-xs'
+                  }`}
+                >
+                  <div>
+                    <div className="flex justify-between items-start mb-2">
+                      <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
+                        bk.status === 'CONFIRMED' || bk.status === 'PAYMENT_CONFIRMED'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : bk.status === 'PENDING' || bk.status === 'PENDING_PAYMENT'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                          : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                      }`}>
+                        {bk.status === 'PAYMENT_CONFIRMED' ? 'PAID & CONFIRMED' : bk.status === 'PENDING_PAYMENT' ? 'PENDING PAYMENT' : bk.status === 'PENDING' ? 'PENDING CONFIRMATION' : bk.status === 'CANCELLED' ? (bk.paymentStatus === 'REFUNDED' ? 'CANCELLED (REFUNDED)' : 'CANCELLED') : bk.status}
+                      </span>
+                      <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                        {bk.bookingCode}
+                      </span>
+                    </div>
+
+                    <h4 className="font-bold text-base text-slate-900 dark:text-white">{bk.itemName}</h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-0.5 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-sky-500" />
+                      {bk.destination}
+                    </p>
+
+                    <div className="my-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1">
+                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                        <span>Check-In:</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{bk.checkIn}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                        <span>Check-Out:</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{bk.checkOut}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                        <span>{bk.status === 'CONFIRMED' ? 'Total Paid:' : 'Estimated Total:'}</span>
+                        <span className="font-bold text-slate-900 dark:text-white">₹{bk.totalAmountINR?.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedVoucher(bk)}
+                      className="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>View Voucher</span>
+                    </button>
+                    {(bk.status === 'CONFIRMED' || bk.status === 'PENDING') && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelBooking(bk.id)}
+                        className="px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold cursor-pointer"
+                        title="Cancel reservation"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Support Tickets & Inquiries */}
+        {myTickets.length > 0 && (
+          <div>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                <span>Support Inquiries & Feedback</span>
+              </h3>
+              <span className="text-xs text-slate-700 dark:text-slate-400 font-semibold">{myTickets.length} Tickets</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(myTickets || []).map((t, tIdx) => (
+                <div
+                  key={`${t.id || 'ticket'}_${tIdx}`}
+                  className={`p-4 rounded-2xl border text-xs space-y-2 ${
+                    isDarkMode ? 'bg-[#131E32] border-slate-800' : 'bg-white border-slate-200/90 shadow-xs'
+                  }`}
+                >
+                  <div className="flex justify-between items-start">
+                    <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{t.ticketCode}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold">
+                      {t.status || 'OPEN'}
+                    </span>
+                  </div>
+                  <div className="font-bold text-slate-900 dark:text-white">{t.subject || t.category}</div>
+                  <p className="text-slate-600 dark:text-slate-400 line-clamp-2">{t.message}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Unlocked Badges */}
         <div>
@@ -698,6 +1004,102 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
         </div>
 
       </div>
+
+      {/* E-Ticket Voucher Modal */}
+      {selectedVoucher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md overflow-y-auto">
+          <div className={`w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden p-6 ${
+            isDarkMode ? 'bg-[#111A2E] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                  <Ticket className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base">E-Ticket & Stay Pass</h3>
+                  <p className="text-[11px] text-slate-500 font-mono">Reference #{selectedVoucher.bookingCode}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedVoucher(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className={`p-6 my-5 rounded-2xl border-2 border-dashed ${
+              isDarkMode ? 'bg-[#0E1627] border-slate-700' : 'bg-slate-50 border-slate-300'
+            }`}>
+              <div className="flex justify-between items-start pb-4 border-b border-slate-200 dark:border-slate-800">
+                <div>
+                  <h4 className="text-base font-extrabold text-slate-900 dark:text-white">{selectedVoucher.itemName}</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                    <MapPin className="w-3.5 h-3.5 text-sky-500" />
+                    {selectedVoucher.destination}
+                  </p>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center">
+                  <QrCode className="w-10 h-10 text-slate-900 dark:text-white mx-auto" />
+                  <span className="text-[9px] font-mono font-bold block mt-0.5">{selectedVoucher.bookingCode}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 my-4 text-xs">
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">Guest Name</span>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedVoucher.userName}</div>
+                </div>
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">Check-In</span>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedVoucher.checkIn}</div>
+                </div>
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">Check-Out</span>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedVoucher.checkOut}</div>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center text-xs">
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400">Status: </span>
+                  <span className={`font-bold ${
+                    selectedVoucher.status === 'CONFIRMED'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : selectedVoucher.status === 'PENDING'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}>
+                    {selectedVoucher.status === 'PENDING' ? 'PENDING CONFIRMATION' : selectedVoucher.status}
+                  </span>
+                </div>
+                <div className="font-bold text-sky-600 dark:text-sky-400">
+                  {selectedVoucher.status === 'CONFIRMED' ? 'Paid' : 'Estimated Total:'} ₹{selectedVoucher.totalAmountINR?.toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center pt-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Printer className="w-4 h-4 text-slate-500" />
+                <span>Print Pass</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedVoucher(null)}
+                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500 text-white text-xs font-semibold shadow-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

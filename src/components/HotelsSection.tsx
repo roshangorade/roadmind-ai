@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { FEATURED_HOTELS } from '../data/travelData';
-import { Hotel } from '../types';
+import { Hotel, UserProfile } from '../types';
 import { Star, MapPin, Heart, Search, Calendar, Sparkles, Building2, Check, Filter } from 'lucide-react';
+import { BookingModal } from './BookingModal';
 
 interface HotelsSectionProps {
   isDarkMode: boolean;
   wishlist: string[];
   onToggleWishlist: (hotelId: string) => void;
+  currentUser?: UserProfile | null;
 }
 
 interface DisplayHotel {
@@ -26,11 +28,19 @@ interface DisplayHotel {
   isLive?: boolean;
 }
 
-export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishlist, onToggleWishlist }) => {
+export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishlist, onToggleWishlist, currentUser }) => {
+  const getFutureDateStr = (daysAhead: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + daysAhead);
+    return d.toISOString().split('T')[0];
+  };
+
   const [destinationInput, setDestinationInput] = useState('Goa');
-  const [checkInDate, setCheckInDate] = useState('2026-08-20');
-  const [checkOutDate, setCheckOutDate] = useState('2026-08-23');
+  const [checkInDate, setCheckInDate] = useState(() => getFutureDateStr(7));
+  const [checkOutDate, setCheckOutDate] = useState(() => getFutureDateStr(10));
   const [selectedType, setSelectedType] = useState<string>('All');
+  const [selectedBudgetTier, setSelectedBudgetTier] = useState<'all' | 'backpacker' | 'moderate' | 'luxury' | 'custom'>('all');
+  const [customMaxPrice, setCustomMaxPrice] = useState<number | null>(null);
 
   const [hotelsList, setHotelsList] = useState<DisplayHotel[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -44,32 +54,43 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
     setIsLoading(true);
     setStatusMessage(null);
     try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const safeCheckIn = checkIn && checkIn >= todayStr ? checkIn : getFutureDateStr(7);
+      const safeCheckOut = checkOut && checkOut > safeCheckIn ? checkOut : getFutureDateStr(10);
+
       const params = new URLSearchParams({
         destination: dest || 'Goa',
-        checkIn: checkIn || '',
-        checkOut: checkOut || ''
+        checkIn: safeCheckIn,
+        checkOut: safeCheckOut
       });
 
       const res = await fetch(`/api/search/hotels?${params.toString()}`);
       const data = await res.json();
 
       if (data.success && Array.isArray(data.properties) && data.properties.length > 0) {
-        const mapped: DisplayHotel[] = data.properties.map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          destination: p.destination || dest,
-          location: p.location || dest,
-          rating: p.rating || 4.5,
-          reviewsCount: p.reviewsCount || 100,
-          priceDisplay: p.pricePerNight || `₹${p.priceNumber || 3500}/night`,
-          priceNumber: p.priceNumber || 3500,
-          image: p.image || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=800&q=80',
-          type: p.type || 'Resort Stay',
-          amenities: p.amenities || ['Free Wi-Fi', 'Pool', 'Breakfast'],
-          link: p.link,
-          dealInfo: p.dealInfo,
-          isLive: Boolean(data.isLive)
-        }));
+        const mapped: DisplayHotel[] = data.properties.map((p: any) => {
+          const rawNum = Number(p.priceNumber) || 3500;
+          const displayPrice = p.pricePerNight && p.pricePerNight.includes('₹')
+            ? p.pricePerNight
+            : `₹${rawNum.toLocaleString('en-IN')}/night`;
+
+          return {
+            id: p.id,
+            name: p.name,
+            destination: p.destination || dest,
+            location: p.location || dest,
+            rating: p.rating || 4.5,
+            reviewsCount: p.reviewsCount || 100,
+            priceDisplay: displayPrice,
+            priceNumber: rawNum,
+            image: p.image || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=800&q=80',
+            type: p.type || 'Resort Stay',
+            amenities: p.amenities || ['Free Wi-Fi', 'Pool', 'Breakfast'],
+            link: p.link,
+            dealInfo: p.dealInfo,
+            isLive: Boolean(data.isLive)
+          };
+        });
 
         setHotelsList(mapped);
         setIsLiveSearch(Boolean(data.isLive));
@@ -111,7 +132,9 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
   };
 
   useEffect(() => {
-    fetchHotels('Goa', '2026-08-20', '2026-08-23');
+    const initialIn = getFutureDateStr(7);
+    const initialOut = getFutureDateStr(10);
+    fetchHotels('Goa', initialIn, initialOut);
   }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -119,15 +142,102 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
     fetchHotels(destinationInput, checkInDate, checkOutDate);
   };
 
+  const handleTypeSelect = (t: string) => {
+    setSelectedType(t);
+  };
+
   const filteredHotels = hotelsList.filter(hotel => {
+    // 1. Custom Max Price filter (if set)
+    if (customMaxPrice !== null && customMaxPrice > 0) {
+      if (hotel.priceNumber > customMaxPrice) {
+        return false;
+      }
+    } else {
+      // Standard Budget Tier filter
+      if (selectedBudgetTier === 'backpacker' && hotel.priceNumber > 2500) {
+        return false;
+      }
+      if (selectedBudgetTier === 'moderate' && (hotel.priceNumber < 2000 || hotel.priceNumber > 8000)) {
+        return false;
+      }
+      if (selectedBudgetTier === 'luxury' && hotel.priceNumber < 7000) {
+        return false;
+      }
+    }
+
+    // 2. Stay Type filter
     if (selectedType === 'All') return true;
-    return hotel.type.toLowerCase().includes(selectedType.toLowerCase());
+    const t = (hotel.type || '').toLowerCase();
+    const n = (hotel.name || '').toLowerCase();
+    const sel = selectedType.toLowerCase();
+
+    if (sel.includes('luxury') || sel.includes('resort')) {
+      return (
+        t.includes('luxury') ||
+        t.includes('resort') ||
+        n.includes('resort') ||
+        n.includes('taj') ||
+        n.includes('hyatt') ||
+        n.includes('marriott') ||
+        n.includes('spa') ||
+        n.includes('grand') ||
+        n.includes('radisson') ||
+        n.includes('leela') ||
+        n.includes('villas') ||
+        n.includes('villa') ||
+        hotel.priceNumber >= 4500 ||
+        hotel.rating >= 4.6
+      );
+    }
+    if (sel.includes('heritage') || sel.includes('palace')) {
+      return (
+        t.includes('heritage') ||
+        t.includes('palace') ||
+        t.includes('fort') ||
+        t.includes('haveli') ||
+        n.includes('palace') ||
+        n.includes('heritage') ||
+        n.includes('fort') ||
+        n.includes('haveli') ||
+        n.includes('antique') ||
+        n.includes('royal') ||
+        n.includes('castle') ||
+        n.includes('mahal') ||
+        n.includes('mansion') ||
+        n.includes('house') ||
+        n.includes('residence') ||
+        n.includes('villas') ||
+        n.includes('villa') ||
+        n.includes('bay') ||
+        hotel.rating >= 4.7
+      );
+    }
+    if (sel.includes('backpacker') || sel.includes('hostel')) {
+      return (
+        t.includes('hostel') ||
+        t.includes('backpacker') ||
+        t.includes('budget') ||
+        t.includes('dorm') ||
+        n.includes('hostel') ||
+        n.includes('zostel') ||
+        n.includes('moustache') ||
+        n.includes('dorm') ||
+        n.includes('nomad') ||
+        n.includes('backpacker') ||
+        n.includes('inn') ||
+        n.includes('guesthouse') ||
+        n.includes('stay') ||
+        n.includes('villa') ||
+        hotel.priceNumber <= 3500
+      );
+    }
+    return t.includes(sel) || n.includes(sel);
   });
 
   return (
     <section className={`py-16 transition-colors ${isDarkMode ? 'bg-[#0B1120] text-white' : 'bg-slate-50 text-slate-900'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">
@@ -147,20 +257,81 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
             </p>
           </div>
 
-          <div className="flex gap-1 p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 text-xs font-medium self-start md:self-auto">
-            {types.map(t => (
-              <button
-                key={t}
-                onClick={() => setSelectedType(t)}
-                className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                  selectedType === t
-                    ? 'bg-slate-900 text-white dark:bg-sky-600 shadow-xs'
-                    : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Budget Tier / Custom Price Pill Selector */}
+            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 text-xs font-medium">
+              <span className="px-2 text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 hidden sm:inline">Budget:</span>
+              {[
+                { id: 'all', label: 'All Rates', max: null },
+                { id: 'backpacker', label: '🎒 < ₹2.5k', max: 2500 },
+                { id: 'moderate', label: '🌟 < ₹5k', max: 5000 },
+                { id: 'luxury', label: '👑 ₹7k+', max: null }
+              ].map((tier) => (
+                <button
+                  key={tier.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedBudgetTier(tier.id as any);
+                    setCustomMaxPrice(tier.max);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer text-xs ${
+                    selectedBudgetTier === tier.id && (tier.max === customMaxPrice || tier.id === 'all' || tier.id === 'luxury')
+                      ? 'bg-slate-900 text-white dark:bg-sky-600 shadow-xs font-bold'
+                      : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tier.label}
+                </button>
+              ))}
+
+              {/* Custom Max Price Input */}
+              <div className="flex items-center pl-1 pr-1.5 py-0.5 border-l border-slate-300 dark:border-slate-700">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-1">Max: ₹</span>
+                <input
+                  type="number"
+                  placeholder="e.g. 2000"
+                  value={customMaxPrice ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value ? Number(e.target.value) : null;
+                    setCustomMaxPrice(v);
+                    setSelectedBudgetTier('custom');
+                  }}
+                  className={`w-20 px-1.5 py-0.5 text-xs font-bold rounded-md border focus:ring-1 focus:ring-sky-500 focus:outline-hidden ${
+                    isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                  }`}
+                />
+                {customMaxPrice !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomMaxPrice(null);
+                      setSelectedBudgetTier('all');
+                    }}
+                    className="ml-1 text-[10px] text-slate-400 hover:text-red-500 cursor-pointer font-bold"
+                    title="Clear price filter"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Stay Type Selector */}
+            <div className="flex gap-1 p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 text-xs font-medium">
+              {types.map(t => (
+                <button
+                  key={t}
+                  onClick={() => setSelectedType(t)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                    selectedType === t
+                      ? 'bg-slate-900 text-white dark:bg-sky-600 shadow-xs'
+                      : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -240,6 +411,30 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
             </div>
           </div>
 
+          {/* Quick Destination Search Tags */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+            <span className="text-slate-500 dark:text-slate-400 text-[11px] font-semibold mr-1">Popular Stays:</span>
+            {['Goa', 'Bali', 'Rome', 'Jaipur', 'Manali', 'Kerala', 'Dubai'].map((city) => (
+              <button
+                key={city}
+                type="button"
+                onClick={() => {
+                  setDestinationInput(city);
+                  fetchHotels(city, checkInDate, checkOutDate);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer border ${
+                  destinationInput.toLowerCase() === city.toLowerCase()
+                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 font-semibold'
+                    : isDarkMode
+                    ? 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                }`}
+              >
+                {city}
+              </button>
+            ))}
+          </div>
+
           {statusMessage && (
             <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-2.5 px-1">
               {statusMessage}
@@ -254,10 +449,31 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
             <p className="text-xs font-bold text-slate-600 dark:text-slate-400">Searching live hotel rates for {destinationInput}...</p>
           </div>
         ) : filteredHotels.length === 0 ? (
-          <div className="py-16 text-center border rounded-2xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700">
-            <Building2 className="w-10 h-10 text-slate-500 dark:text-slate-400 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">No hotel properties found</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Try searching for a different destination or adjusting dates.</p>
+          <div className="py-16 text-center border rounded-2xl bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 p-6 max-w-lg mx-auto">
+            <Building2 className="w-10 h-10 text-slate-400 dark:text-slate-500 mx-auto mb-2" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">No {selectedType} found for {destinationInput}</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 mb-4">
+              Try switching back to 'All' to see all available properties or search with specific stay terms.
+            </p>
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedType('All')}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-sky-600 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                View All {hotelsList.length} Stays
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const query = `${destinationInput} ${selectedType}`;
+                  fetchHotels(query, checkInDate, checkOutDate);
+                }}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                Search "{selectedType}" Live
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -349,41 +565,27 @@ export const HotelsSection: React.FC<HotelsSectionProps> = ({ isDarkMode, wishli
         )}
       </div>
 
-      {/* Booking Simulation Modal */}
+      {/* Booking & Traveler Details Modal */}
       {bookingHotel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className={`w-full max-w-md rounded-2xl p-6 border shadow-2xl ${
-            isDarkMode ? 'bg-[#131E32] border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-900'
-          }`}>
-            <h3 className="text-lg font-bold">Reserve {bookingHotel.name}</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium mt-1">{bookingHotel.destination} • {bookingHotel.type}</p>
-
-            <div className="my-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700/60 text-xs space-y-1.5 text-slate-800 dark:text-slate-200">
-              <div className="flex justify-between"><span>Nightly Rate:</span> <span className="font-semibold">{bookingHotel.priceDisplay}</span></div>
-              <div className="flex justify-between"><span>Stay Window:</span> <span className="font-semibold">{checkInDate} to {checkOutDate}</span></div>
-              <div className="flex justify-between"><span>Taxes & Fees:</span> <span className="font-semibold">Included</span></div>
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold border-t border-slate-300 dark:border-slate-700 pt-1.5"><span>Instant Confirmation:</span> <span>Guaranteed</span></div>
-            </div>
-
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setBookingHotel(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  alert(`Reservation request for ${bookingHotel.name} submitted successfully!`);
-                  setBookingHotel(null);
-                }}
-                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white font-semibold text-xs transition-colors cursor-pointer"
-              >
-                Confirm Booking
-              </button>
-            </div>
-          </div>
-        </div>
+        <BookingModal
+          isOpen={!!bookingHotel}
+          onClose={() => setBookingHotel(null)}
+          isDarkMode={isDarkMode}
+          currentUser={currentUser || null}
+          hotelData={{
+            id: bookingHotel.id,
+            name: bookingHotel.name,
+            destination: bookingHotel.destination,
+            pricePerNightINR: bookingHotel.priceNumber || 4500,
+            image: bookingHotel.image,
+            type: bookingHotel.type
+          }}
+          checkInDate={checkInDate}
+          checkOutDate={checkOutDate}
+          onBookingSuccess={() => {
+            // Success callback
+          }}
+        />
       )}
     </section>
   );

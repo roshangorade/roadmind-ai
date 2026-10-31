@@ -356,6 +356,20 @@ export const FEATURED_HOTELS: Hotel[] = [
     isPopular: true
   },
   {
+    id: 'h1_goa_heritage',
+    name: 'Fort Tiracol Heritage Palace',
+    destination: 'Goa',
+    type: 'Heritage Palace',
+    rating: 4.8,
+    reviewsCount: 1420,
+    pricePerNightINR: 12500,
+    image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?q=80&w=600&auto=format&fit=crop',
+    amenities: ['17th Century Portuguese Fortress', 'Arabian Sea Cliff View', 'Taverna Verandah', 'Private Speedboat'],
+    locationDesc: 'Tiracol Cliff overlooking Keri Beach, North Goa',
+    coordinates: { lat: 15.72, lng: 73.68 },
+    isPopular: true
+  },
+  {
     id: 'h2',
     name: 'Zostel Goa (Anjuna)',
     destination: 'Goa',
@@ -370,6 +384,20 @@ export const FEATURED_HOTELS: Hotel[] = [
     isPopular: true
   },
   {
+    id: 'h2_moustache_goa',
+    name: 'Moustache Goa Luxuria Backpacker Hostel',
+    destination: 'Goa',
+    type: 'Backpacker Hostel',
+    rating: 4.6,
+    reviewsCount: 1980,
+    pricePerNightINR: 1050,
+    image: 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=600&auto=format&fit=crop',
+    amenities: ['Poolside Lounge', 'Rooftop Bar', 'Community Kitchen', 'Game Room', 'Bicycle Rentals'],
+    locationDesc: 'Vagator Beach Road, North Goa',
+    coordinates: { lat: 15.60, lng: 73.73 },
+    isPopular: true
+  },
+  {
     id: 'h3',
     name: 'Alila Diwa Resort',
     destination: 'Goa',
@@ -381,7 +409,7 @@ export const FEATURED_HOTELS: Hotel[] = [
     amenities: ['Infinity Pool facing Paddy Fields', 'Private Beach Shuttle', 'Kids Club', 'Multiple Restaurants'],
     locationDesc: 'Majorda Beach, South Goa',
     coordinates: { lat: 15.31, lng: 73.91 },
-    isPopular: false
+    isPopular: true
   },
   {
     id: 'h4',
@@ -394,7 +422,36 @@ export const FEATURED_HOTELS: Hotel[] = [
     image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?q=80&w=600&auto=format&fit=crop',
     amenities: ['Waterfront Marina View', 'Helipad', 'Full Spa', 'Houseboat Tours'],
     locationDesc: 'Bolgatty Island, Kochi',
-    coordinates: { lat: 9.98, lng: 76.26 }
+    coordinates: { lat: 9.98, lng: 76.26 },
+    isPopular: true
+  },
+  {
+    id: 'h5_jaipur_heritage',
+    name: 'Rambagh Palace Jaipur',
+    destination: 'Jaipur',
+    type: 'Heritage Palace',
+    rating: 4.9,
+    reviewsCount: 4200,
+    pricePerNightINR: 42000,
+    image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?q=80&w=600&auto=format&fit=crop',
+    amenities: ['Royal Suites', 'Peacock Garden Walk', 'Jiva Grande Spa', 'Polo Bar'],
+    locationDesc: 'Bhawani Singh Road, Jaipur',
+    coordinates: { lat: 26.89, lng: 75.81 },
+    isPopular: true
+  },
+  {
+    id: 'h6_hosteller_manali',
+    name: 'The Hosteller Manali',
+    destination: 'Manali',
+    type: 'Backpacker Hostel',
+    rating: 4.8,
+    reviewsCount: 3100,
+    pricePerNightINR: 850,
+    image: 'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?q=80&w=600&auto=format&fit=crop',
+    amenities: ['Mountain View Cafe', 'High-Speed Starlink WiFi', 'Bonfire Evenings', 'Ski Storage'],
+    locationDesc: 'Old Manali, Himachal Pradesh',
+    coordinates: { lat: 32.25, lng: 77.18 },
+    isPopular: true
   }
 ];
 
@@ -471,6 +528,17 @@ export const MOCK_USER_PROFILE: UserProfile = {
 
 export const MOCK_ADMIN_STATS: AdminStats = {
   totalUsers: 48920,
+  activeUsers: 47200,
+  suspendedUsers: 12,
+  totalTripsCreated: 18450,
+  totalBookings: 3420,
+  confirmedBookings: 3200,
+  pendingBookings: 180,
+  cancelledBookings: 40,
+  totalRevenueINR: 48250000,
+  totalRefundedINR: 120000,
+  openTickets: 14,
+  activeAlerts: 3,
   activeTripGenerationsToday: 1420,
   revenueThisMonthUSD: 24850,
   topSearchedDestinations: [

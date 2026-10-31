@@ -26,11 +26,12 @@ interface AuthModalProps {
   onClose: () => void;
   isDarkMode: boolean;
   currentUser: UserProfile | null;
-  onLoginSuccess: (user: UserProfile) => void;
+  onLoginSuccess: (user: UserProfile, redirectTab?: string) => void;
   onLogout: () => void;
+  initialMode?: 'signin' | 'signup' | 'admin-signin';
 }
 
-type AuthMode = 'signin' | 'signup' | 'forgot';
+type AuthMode = 'signin' | 'admin-signin' | 'signup' | 'forgot';
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
@@ -39,12 +40,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   currentUser,
   onLoginSuccess,
   onLogout,
+  initialMode = 'signin'
 }) => {
-  const [mode, setMode] = useState<AuthMode>('signin');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync initialMode when modal opens
+  React.useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode || 'signin');
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+  }, [isOpen, initialMode]);
 
   // Form Fields for Sign In
   const [signInEmail, setSignInEmail] = useState('');
@@ -109,7 +120,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleSignIn = (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -120,42 +131,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-      const emailUser = signInEmail.split('@')[0] || 'roshan_g';
-      const user: UserProfile = {
-        id: 'USR' + Math.floor(100 + Math.random() * 900),
-        firstName: 'Roshan',
-        lastName: 'Gorade',
-        name: 'Roshan Gorade',
-        username: emailUser,
-        email: signInEmail,
-        phone: '+91 9876543210',
-        profileImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-        gender: 'Male',
-        dateOfBirth: '2005-08-15',
-        country: 'India',
-        state: 'Maharashtra',
-        city: 'Chhatrapati Sambhajinagar',
-        preferredLanguage: 'English',
-        currency: 'INR',
-        timeZone: 'Asia/Kolkata',
-        bio: 'Passionate traveler exploring India and the world.',
-        memberSince: '2026-01-10',
-        verified: true,
-        role: signInEmail.includes('admin') ? 'ADMIN' : 'USER',
-        visitedDestinationsCount: 14,
-        totalKmTraveled: 18450,
-        badges: ['Himalayan Explorer', 'Beach Nomad', 'Foodie Pioneer']
-      };
-      onLoginSuccess(user);
-      setSuccessMessage('Welcome back! Successfully logged in.');
+    try {
+      const isAdminLogin = mode === 'admin-signin';
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: signInEmail.trim(),
+          password: signInPassword,
+          loginAsAdmin: isAdminLogin
+        })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setErrorMessage(data.message || data.error || 'Authentication failed. Invalid email or password.');
+        setIsLoading(false);
+        return;
+      }
+
+      if (data.token) {
+        localStorage.setItem('tripnova_token', data.token);
+      }
+      if (data.user) {
+        localStorage.setItem('tripnova_user', JSON.stringify(data.user));
+        onLoginSuccess(data.user, isAdminLogin ? 'admin' : undefined);
+      }
+
+      setSuccessMessage(
+        isAdminLogin 
+          ? 'Administrator authenticated. Loading Operations Console...' 
+          : 'Welcome back! Successfully authenticated.'
+      );
       setTimeout(() => {
         setSuccessMessage(null);
         onClose();
-      }, 1000);
-    }, 700);
+      }, 900);
+    } catch (err) {
+      console.error('Sign in error:', err);
+      setErrorMessage('Unable to connect to server. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -167,18 +185,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(signUpEmail.trim())) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
     if (signUpPassword !== signUpConfirmPassword) {
       setErrorMessage('Passwords do not match. Please verify.');
       return;
     }
 
-    if (!agreeTerms) {
-      setErrorMessage('You must accept the terms of service to create an account.');
+    if (signUpPassword.length < 8) {
+      setErrorMessage('Password must be at least 8 characters long for account security.');
       return;
     }
 
-    if (signUpRole === 'ADMIN' && !adminKey.trim()) {
-      setErrorMessage('Admin Authorization Password Key is required for administrator registration.');
+    if (!agreeTerms) {
+      setErrorMessage('You must accept the terms of service to create an account.');
       return;
     }
 
@@ -189,55 +213,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          firstName: signUpFirstName,
-          lastName: signUpLastName,
-          username: signUpUsername,
-          email: signUpEmail,
-          phone: signUpPhone,
+          firstName: signUpFirstName.trim(),
+          lastName: signUpLastName.trim(),
+          username: signUpUsername.trim(),
+          email: signUpEmail.trim().toLowerCase(),
+          password: signUpPassword,
+          phone: signUpPhone.trim(),
+          city: city.trim(),
           role: signUpRole,
-          adminKey: signUpRole === 'ADMIN' ? adminKey.trim() : undefined,
-          city
+          adminKey: adminKey.trim()
         })
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.message || 'Registration failed. Server verification rejected account creation.');
+        setErrorMessage(data.message || data.error || 'Registration failed. Please check your details and try again.');
         setIsLoading(false);
         return;
       }
 
-      const serverUser = data.user;
-      const newUser: UserProfile = {
-        id: serverUser.id || ('USR' + Math.floor(100 + Math.random() * 900)),
-        firstName: signUpFirstName,
-        lastName: signUpLastName || 'Gorade',
-        name: serverUser.name || `${signUpFirstName} ${signUpLastName}`.trim() || signUpFirstName,
-        username: signUpUsername || signUpFirstName.toLowerCase() + '_g',
-        email: signUpEmail,
-        phone: signUpPhone || '+91 9876543210',
-        profileImage: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-        gender: 'Male',
-        dateOfBirth: '2005-08-15',
-        country: 'India',
-        state: 'Maharashtra',
-        city: city || 'Chhatrapati Sambhajinagar',
-        preferredLanguage: 'English',
-        currency: 'INR',
-        timeZone: 'Asia/Kolkata',
-        bio: signUpRole === 'ADMIN' ? 'Administrator profile verified with server key.' : 'Passionate traveler exploring India and the world.',
-        memberSince: new Date().toISOString().split('T')[0],
-        verified: true,
-        role: signUpRole,
-        visitedDestinationsCount: signUpRole === 'ADMIN' ? 24 : 1,
-        totalKmTraveled: signUpRole === 'ADMIN' ? 24000 : 500,
-        badges: signUpRole === 'ADMIN' ? ['System Admin', 'Verified Executive'] : ['New Explorer']
-      };
+      if (data.token) {
+        localStorage.setItem('tripnova_token', data.token);
+      }
+      if (data.user) {
+        localStorage.setItem('tripnova_user', JSON.stringify(data.user));
+        onLoginSuccess(data.user, signUpRole === 'ADMIN' ? 'admin' : undefined);
+      }
 
-      onLoginSuccess(newUser);
-      setSuccessMessage(signUpRole === 'ADMIN' ? 'Administrator account verified & created successfully!' : 'Account created successfully! Welcome to RoamMind.');
+      setSuccessMessage('Account created and secured with PostgreSQL! Welcome to TripNova.');
       setTimeout(() => {
         setSuccessMessage(null);
         onClose();
@@ -250,21 +254,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleForgotPassword = (e: React.FormEvent) => {
+  const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetEmail) {
       setErrorMessage('Please enter your email address.');
       return;
     }
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      setSuccessMessage(`Password reset link sent to ${resetEmail}`);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail.trim() })
+      });
+      const data = await res.json();
+      setSuccessMessage(data.message || `Password reset instructions sent to ${resetEmail}`);
       setTimeout(() => {
         setMode('signin');
         setSuccessMessage(null);
-      }, 2000);
-    }, 600);
+      }, 3000);
+    } catch (err) {
+      setErrorMessage('Failed to send password reset request. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -287,7 +300,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Modal Brand Header */}
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-navy-900 dark:bg-sky-500 flex items-center justify-center text-white dark:text-navy-950 shadow-xs">
+          <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-sky-500 flex items-center justify-center text-white dark:text-slate-950 shadow-xs">
             <Compass className="w-5 h-5" />
           </div>
           <div>
@@ -335,7 +348,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="space-y-2">
               <button
                 onClick={onClose}
-                className="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-navy-950 font-semibold text-xs shadow-xs transition-colors cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-semibold text-xs shadow-xs transition-colors cursor-pointer"
               >
                 Continue Exploring
               </button>
@@ -364,12 +377,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setErrorMessage(null);
                   }}
                   className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    mode === 'signin'
-                      ? 'bg-white dark:bg-slate-900 text-navy-900 dark:text-white shadow-xs font-bold'
+                    mode === 'signin' || mode === 'admin-signin'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold'
                       : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white font-semibold'
                   }`}
                 >
-                  Sign In
+                  {mode === 'admin-signin' ? 'Admin Sign In' : 'Sign In'}
                 </button>
                 <button
                   id="tab-signup-toggle"
@@ -379,7 +392,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   }}
                   className={`py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     mode === 'signup'
-                      ? 'bg-white dark:bg-slate-900 text-navy-900 dark:text-white shadow-xs font-bold'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold'
                       : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white font-semibold'
                   }`}
                 >
@@ -404,9 +417,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* SIGN IN FORM */}
+            {/* SIGN IN FORM (TRAVELER) */}
             {mode === 'signin' && (
               <form onSubmit={handleSignIn} className="space-y-4">
+                <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] text-sky-800 dark:text-sky-300 font-semibold">Demo Traveler Account:</p>
+                    <p className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">traveler@tripnova.ai</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSignInEmail('traveler@tripnova.ai');
+                      setSignInPassword('Traveler@TripNova2026');
+                    }}
+                    className="text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:text-sky-800 dark:hover:text-sky-200 bg-sky-100 hover:bg-sky-200 dark:bg-sky-900/60 dark:hover:bg-sky-800/80 border border-sky-300 dark:border-sky-700 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Fill Credentials
+                  </button>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
                     Email Address or Username
@@ -465,7 +495,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="rounded-md text-navy-900 dark:text-sky-500 focus:ring-sky-500 w-3.5 h-3.5"
+                      className="rounded-md text-slate-900 dark:text-sky-500 focus:ring-sky-500 w-3.5 h-3.5"
                     />
                     <span>Keep me logged in</span>
                   </label>
@@ -475,10 +505,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   id="signin-submit-button"
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-2.5 px-4 rounded-xl bg-navy-900 hover:bg-navy-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-navy-950 font-semibold text-xs shadow-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-semibold text-xs shadow-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {isLoading ? (
-                    <div className="w-4 h-4 border-2 border-white dark:border-navy-950 border-t-transparent rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white dark:border-slate-950 border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <>
                       <span>Sign In to TripNova</span>
@@ -486,6 +516,151 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </>
                   )}
                 </button>
+
+                {/* Switch to Admin Login Option */}
+                <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80 text-center">
+                  <button
+                    id="switch-to-admin-login-button"
+                    type="button"
+                    onClick={() => {
+                      setMode('admin-signin');
+                      setErrorMessage(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-colors py-2 px-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 border border-amber-200/80 dark:border-amber-800/60 cursor-pointer shadow-2xs"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>Administrator Sign In</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* SIGN IN FORM (ADMIN) */}
+            {mode === 'admin-signin' && (
+              <form onSubmit={handleSignIn} className="space-y-4">
+                <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-950/40 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-amber-500" />
+                    <span className="font-bold">Administrator Authentication Portal</span>
+                  </div>
+                  <span className="text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-500/30 uppercase">
+                    ADMIN ONLY
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Default Administrator Account:</p>
+                    <p className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">roshangorade7@gmail.com</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSignInEmail('roshangorade7@gmail.com');
+                      setSignInPassword('Admin@TripNova2026');
+                    }}
+                    className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Fill Credentials
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold mb-1 text-slate-700 dark:text-slate-300">
+                    Administrator Email Address or Username
+                  </label>
+                  <div className="relative">
+                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 dark:text-slate-400" />
+                    <input
+                      id="admin-signin-email-input"
+                      type="text"
+                      required
+                      placeholder="roshangorade7@gmail.com or roshan_g"
+                      value={signInEmail}
+                      onChange={(e) => setSignInEmail(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/20 dark:bg-amber-950/20 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-amber-500 transition-all text-slate-900 dark:text-white font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Administrator Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setMode('forgot')}
+                      className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 dark:text-slate-400" />
+                    <input
+                      id="admin-signin-password-input"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      placeholder="••••••••"
+                      value={signInPassword}
+                      onChange={(e) => setSignInPassword(e.target.value)}
+                      className="w-full pl-10 pr-10 py-2.5 text-xs rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/20 dark:bg-amber-950/20 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-amber-500 transition-all text-slate-900 dark:text-white font-medium"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 dark:text-slate-300 font-medium select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="rounded-md text-amber-600 focus:ring-amber-500 w-3.5 h-3.5"
+                    />
+                    <span>Keep Administrator Session Active</span>
+                  </label>
+                </div>
+
+                <button
+                  id="admin-signin-submit-button"
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isLoading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Authenticate as Administrator</span>
+                    </>
+                  )}
+                </button>
+
+                {/* Return to Traveler Sign In */}
+                <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80 text-center">
+                  <button
+                    id="switch-to-traveler-login-button"
+                    type="button"
+                    onClick={() => {
+                      setMode('signin');
+                      setErrorMessage(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors py-2 px-3.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 border border-slate-300/70 dark:border-slate-700/70 cursor-pointer shadow-2xs"
+                  >
+                    <User className="w-4 h-4 text-sky-500 shrink-0" />
+                    <span>Return to Traveler Sign In</span>
+                  </button>
+                </div>
               </form>
             )}
 
@@ -767,7 +942,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="checkbox"
                       checked={agreeTerms}
                       onChange={(e) => setAgreeTerms(e.target.checked)}
-                      className="mt-0.5 rounded-md text-navy-900 dark:text-sky-500 focus:ring-sky-500 w-3.5 h-3.5 shrink-0"
+                      className="mt-0.5 rounded-md text-slate-900 dark:text-sky-500 focus:ring-sky-500 w-3.5 h-3.5 shrink-0"
                     />
                     <span>
                       I agree to the <a href="#terms" className="text-sky-600 dark:text-sky-400 font-bold underline">Terms of Service</a> and <a href="#privacy" className="text-sky-600 dark:text-sky-400 font-bold underline">Privacy Policy</a>.
@@ -782,7 +957,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className={`w-full py-2.5 px-4 rounded-xl font-semibold text-xs shadow-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 text-white ${
                     signUpRole === 'ADMIN' 
                       ? 'bg-amber-600 hover:bg-amber-700' 
-                      : 'bg-navy-900 hover:bg-navy-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-navy-950'
+                      : 'bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950'
                   }`}
                 >
                   {isLoading ? (
@@ -792,7 +967,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       {signUpRole === 'ADMIN' ? (
                         <ShieldCheck className="w-4 h-4 text-white" />
                       ) : (
-                        <Sparkles className="w-4 h-4 text-sky-300 dark:text-navy-900" />
+                        <Sparkles className="w-4 h-4 text-sky-300 dark:text-slate-900" />
                       )}
                       <span>Create {signUpRole === 'ADMIN' ? 'Administrator' : 'Client'} Account</span>
                     </>
@@ -839,7 +1014,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-navy-950 text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
                     {isLoading ? 'Sending...' : 'Send Reset Link'}
                   </button>

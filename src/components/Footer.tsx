@@ -29,7 +29,7 @@ export const Footer: React.FC<FooterProps> = ({ isDarkMode, onNavigate, onOpenAb
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Compass className="w-6 h-6 text-sky-400" />
-              <span className="text-xl font-bold font-display text-white">TripNova<span className="text-sky-400">.ai</span></span>
+              <span className="text-xl font-extrabold text-white">TripNova<span className="text-sky-400">.ai</span></span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
               Full-stack AI-powered Smart Travel Planner for India and top global destinations. Craft bespoke day-wise itineraries, verified stays, and expense trails in seconds.
@@ -51,18 +51,6 @@ export const Footer: React.FC<FooterProps> = ({ isDarkMode, onNavigate, onOpenAb
               <li><button onClick={() => onNavigate('ai-planner')} className="hover:text-white transition-colors cursor-pointer">AI Trip Planner</button></li>
               <li><button onClick={() => onNavigate('categories')} className="hover:text-white transition-colors cursor-pointer">Travel Categories</button></li>
               <li><button onClick={() => onNavigate('hotels')} className="hover:text-white transition-colors cursor-pointer">Verified Stays</button></li>
-              <li>
-                <a 
-                  href="/careers" 
-                  onClick={(e) => { 
-                    e.preventDefault(); 
-                    onNavigate('careers'); 
-                  }} 
-                  className="hover:text-white transition-colors cursor-pointer"
-                >
-                  Careers
-                </a>
-              </li>
             </ul>
           </div>
 

@@ -1,12 +1,37 @@
 import { Request, Response, NextFunction } from 'express';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { DecodedIdToken } from 'firebase-admin/auth';
+import jwt from 'jsonwebtoken';
 import { db } from '../db/index.ts';
 import { users } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 
+const JWT_SECRET = process.env.JWT_SECRET || 'tripnova_prod_jwt_secure_key_2026_x87';
+
+export interface TokenPayload {
+  uid: string;
+  email: string;
+  role: string;
+  id?: number;
+  name?: string;
+  username?: string;
+}
+
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken & { role?: string };
+  user?: TokenPayload;
+}
+
+export function generateToken(payload: TokenPayload, expiresIn: string = '7d'): string {
+  return jwt.sign(
+    {
+      uid: payload.uid,
+      email: payload.email,
+      role: (payload.role || 'USER').toUpperCase(),
+      id: payload.id,
+      name: payload.name,
+      username: payload.username
+    },
+    JWT_SECRET,
+    { expiresIn, issuer: 'tripnova.ai', audience: 'tripnova_users' } as any
+  );
 }
 
 export const requireAuth = async (
@@ -16,71 +41,110 @@ export const requireAuth = async (
 ): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing token' });
+    res.status(401).json({ success: false, error: 'Unauthorized: Missing authorization header' });
     return;
   }
 
-  const token = authHeader.split('Bearer ')[1];
-  if (token === 'fake-token-for-now' || token === 'admin-demo-token') {
-    req.user = {
-      uid: 'admin_demo_uid',
-      email: 'admin@roammind.ai',
-      role: 'ADMIN',
-      aud: 'demo', auth_time: Date.now(), exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000),
-      firebase: { identities: {}, sign_in_provider: 'custom' },
-      iss: 'demo', sub: 'admin_demo_uid', user_id: 'admin_demo_uid'
-    };
-    next();
-    return;
-  }
-
-  if (token === 'user-demo-token') {
-    req.user = {
-      uid: 'user_demo_uid',
-      email: 'traveler@roammind.ai',
-      role: 'USER',
-      aud: 'demo', auth_time: Date.now(), exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000),
-      firebase: { identities: {}, sign_in_provider: 'custom' },
-      iss: 'demo', sub: 'user_demo_uid', user_id: 'user_demo_uid'
-    };
-    next();
+  const token = authHeader.split('Bearer ')[1]?.trim();
+  if (!token) {
+    res.status(401).json({ success: false, error: 'Unauthorized: Invalid token format' });
     return;
   }
 
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      issuer: 'tripnova.ai',
+      audience: 'tripnova_users'
+    }) as TokenPayload;
+
+    if (!decoded || !decoded.uid) {
+      res.status(401).json({ success: false, error: 'Unauthorized: Malformed token payload' });
+      return;
+    }
+
+    // Authoritative lookup in PostgreSQL database
+    const dbUsers = await db.select().from(users).where(eq(users.uid, decoded.uid)).limit(1);
+    if (dbUsers.length === 0) {
+      res.status(401).json({ success: false, error: 'Unauthorized: User account no longer exists' });
+      return;
+    }
+
+    const u = dbUsers[0];
+    req.user = {
+      uid: u.uid,
+      email: u.email,
+      role: (u.role || 'USER').toUpperCase(),
+      id: u.id,
+      name: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email.split('@')[0],
+      username: u.username || u.email.split('@')[0],
+    };
     next();
-  } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid token' });
+  } catch (err: any) {
+    res.status(401).json({ success: false, error: 'Unauthorized: Invalid, expired, or malformed session token' });
   }
 };
 
-export const requireAdmin = async (
+export const optionalAuth = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
-  if (!req.user) {
-    res.status(401).json({ error: 'Unauthorized: Missing user info' });
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    next();
     return;
   }
 
-  if (req.user.role === 'ADMIN' || req.user.uid === 'admin_demo_uid') {
+  const token = authHeader.split('Bearer ')[1]?.trim();
+  if (!token) {
     next();
     return;
   }
 
   try {
-    const userRecords = await db.select().from(users).where(eq(users.uid, req.user.uid));
-    if (userRecords.length === 0 || userRecords[0].role !== 'ADMIN') {
-      res.status(403).json({ error: 'Forbidden: Admin access required' });
+    const decoded = jwt.verify(token, JWT_SECRET, {
+      issuer: 'tripnova.ai',
+      audience: 'tripnova_users'
+    }) as TokenPayload;
+
+    if (decoded && decoded.uid) {
+      const dbUsers = await db.select().from(users).where(eq(users.uid, decoded.uid)).limit(1);
+      if (dbUsers.length > 0) {
+        const u = dbUsers[0];
+        req.user = {
+          uid: u.uid,
+          email: u.email,
+          role: (u.role || 'USER').toUpperCase(),
+          id: u.id,
+          name: u.name || `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email.split('@')[0],
+          username: u.username || u.email.split('@')[0],
+        };
+      }
+    }
+  } catch {
+    // Ignore invalid tokens for optional auth
+  }
+  next();
+};
+
+export const requireRole = (allowedRoles: string[]) => {
+  return async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.user) {
+      res.status(401).json({ success: false, error: 'Unauthorized: Authentication required' });
       return;
     }
-    next();
-  } catch (error) {
-    console.error('Error verifying admin role:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
+
+    const role = (req.user.role || 'USER').toUpperCase();
+    if (allowedRoles.map(r => r.toUpperCase()).includes(role)) {
+      next();
+      return;
+    }
+
+    res.status(403).json({
+      success: false,
+      error: `Forbidden: Access requires one of the following roles: ${allowedRoles.join(', ')}. Current role is ${role}.`
+    });
+  };
 };
+
+export const requireAdmin = requireRole(['ADMIN', 'SUPER_ADMIN']);

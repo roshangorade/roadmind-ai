@@ -68,7 +68,14 @@ export const getAIFoodRecommendation = async (prompt: string) => {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
     const systemInstruction = `You are a local food expert in India. The user will ask for food recommendations.
       Provide a highly relevant restaurant/food recommendation based on their query (cuisine, budget, location, dietary).
       Return ONLY a valid JSON object matching this schema:
@@ -82,19 +89,35 @@ export const getAIFoodRecommendation = async (prompt: string) => {
         "isRealAPI": false
       }`;
       
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json'
-      }
-    });
+    const models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+    let responseText = '';
 
-    const parsed = JSON.parse(response.text || '{}');
+    for (const model of models) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json'
+          }
+        });
+        if (response?.text) {
+          responseText = response.text;
+          break;
+        }
+      } catch (err: any) {
+        continue;
+      }
+    }
+
+    if (!responseText) {
+      return getFallbackFoodRecommendation(prompt);
+    }
+
+    const parsed = JSON.parse(responseText);
     return { ...parsed, isRealAPI: false, status: 'AI Generated (Demo Data)' };
   } catch (err) {
-    console.error('AI Food error:', err);
     return getFallbackFoodRecommendation(prompt);
   }
 };

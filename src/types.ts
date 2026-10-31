@@ -20,6 +20,10 @@ export interface Activity {
   travelTimeFromPrev?: string;
   tips?: string;
   coordinates?: LocationCoordinates;
+  verified?: boolean;
+  source?: string;
+  address?: string;
+  openingHours?: string;
 }
 
 export interface ItineraryDay {
@@ -36,6 +40,79 @@ export interface ItineraryDay {
   };
 }
 
+export interface SerpHotelResult {
+  id: string;
+  name: string;
+  destination: string;
+  location: string;
+  rating: number;
+  reviewsCount: number;
+  pricePerNight: string;
+  priceNumber: number;
+  currency: string;
+  image: string;
+  type: string;
+  amenities: string[];
+  link?: string;
+  dealInfo?: string;
+  isLive: boolean;
+}
+
+export interface TransportOptionDetail {
+  mode: 'flight' | 'train' | 'bus' | 'drive';
+  title: string;
+  duration: string;
+  estimatedFareINR: number;
+  totalFareINR: number;
+  provider: string;
+  details: string;
+  frequency?: string;
+  comfortRating?: number;
+  recommended?: boolean;
+}
+
+export interface EnRouteStopDetail {
+  name: string;
+  stopType: 'refreshment' | 'culture' | 'scenic' | 'temple' | 'fuel';
+  description: string;
+  recommendedDuration: string;
+  coordinates?: LocationCoordinates;
+  highlights?: string[];
+}
+
+export interface PointToPointJourneyDetail {
+  originCity: string;
+  destinationCity: string;
+  roadDistanceKm: number;
+  formattedDistance: string;
+  formattedDuration: string;
+  highwayCorridor: string;
+  isRoundTrip: boolean;
+  transitMode: string;
+  gmapsUrl?: string;
+}
+
+export interface BudgetFeasibilityDetail {
+  targetBudgetINR: number;
+  estimatedTotalINR: number;
+  differenceINR: number;
+  status: 'within_budget' | 'budget_warning' | 'surplus';
+  savingsOrExcessINR: number;
+  recommendations: string[];
+  budgetPerPersonDailyINR: number;
+}
+
+export interface BudgetBreakdown {
+  accommodationINR: number;
+  mealsINR: number;
+  activitiesINR: number;
+  localTransitINR: number;
+  intercityTransitINR?: number;
+  bufferEmergencyINR?: number;
+  totalINR: number;
+  perPersonDailyINR: number;
+}
+
 export interface TravelItinerary {
   id: string;
   title: string;
@@ -46,6 +123,7 @@ export interface TravelItinerary {
   durationDays: number;
   travelersCount: number;
   budgetTier: BudgetTier;
+  customBudgetINR?: number;
   travelStyle: TravelStyle;
   interests: string[];
   totalEstimatedCostINR: number;
@@ -58,6 +136,26 @@ export interface TravelItinerary {
     touristHelpline: string;
     medical: string;
   };
+  routeDetails?: {
+    distance: string;
+    duration: string;
+    via: string;
+    gmapsUrl?: string;
+  };
+  weatherSummary?: {
+    tempC: number;
+    condition: string;
+    bestSeason?: string;
+    temperature?: string;
+  };
+  budgetBreakdown?: BudgetBreakdown;
+  transportOptions?: TransportOptionDetail[];
+  enRouteStops?: EnRouteStopDetail[];
+  pointToPointJourney?: PointToPointJourneyDetail;
+  budgetFeasibility?: BudgetFeasibilityDetail;
+  isRoundTrip?: boolean;
+  source?: 'ai_generated' | 'verified_catalog';
+  validationStatus?: 'VERIFIED' | 'PASS';
   createdAt: string;
 }
 
@@ -208,11 +306,172 @@ export interface UserProfile {
 
 export interface AdminStats {
   totalUsers: number;
-  activeTripGenerationsToday: number;
-  revenueThisMonthUSD: number;
-  topSearchedDestinations: { name: string; searches: number }[];
-  aiModelLatencyMs: number;
-  systemStatus: 'Operational' | 'Degraded' | 'Maintenance';
+  activeUsers?: number;
+  suspendedUsers?: number;
+  totalTripsCreated: number;
+  totalBookings: number;
+  confirmedBookings?: number;
+  pendingBookings?: number;
+  cancelledBookings?: number;
+  totalRevenueINR: number;
+  totalRefundedINR?: number;
+  openTickets: number;
+  activeAlerts?: number;
+  revenueThisMonthUSD?: number;
+  activeTripGenerationsToday?: number;
+  topSearchedDestinations?: { name: string; searches: number }[];
+  aiModelLatencyMs?: number;
+  systemStatus?: 'Operational' | 'Degraded' | 'Maintenance';
+}
+
+export interface AdminDashboardData {
+  metrics: {
+    totalUsers: number;
+    activeUsers: number;
+    suspendedUsers: number;
+    totalItineraries: number;
+    totalBookings: number;
+    confirmedBookings: number;
+    pendingBookings: number;
+    cancelledBookings: number;
+    totalRevenueINR: number;
+    totalRefundedINR: number;
+    openTickets: number;
+    activeAlerts: number;
+  };
+  revenueTrends: { date: string; amountINR: number; bookingsCount: number }[];
+  bookingsByType: { type: string; count: number; totalINR: number }[];
+  topDestinations: { destination: string; count: number; totalINR: number }[];
+  recentBookings: any[];
+  recentTickets: any[];
+  recentAuditLogs: any[];
+  recentAlerts: any[];
+  systemHealth: {
+    database: { connected: boolean; latencyMs: number; poolSize: number };
+    geminiAI: { status: 'CONFIGURED' | 'MISSING_KEY'; model: string };
+    razorpay: { configured: boolean; mode: string };
+    weatherAPI: { status: string };
+    serpAPI: { status: string };
+  };
+}
+
+export interface AdminUser {
+  id: number;
+  uid: string;
+  email: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  username?: string;
+  phone?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  role: 'USER' | 'ADMIN' | 'SUPPORT' | 'OPERATIONS' | 'CONTENT_MANAGER' | 'FINANCE' | 'ANALYST';
+  status: 'ACTIVE' | 'SUSPENDED' | 'DELETED';
+  createdAt: string;
+  bookingsCount?: number;
+  itinerariesCount?: number;
+  totalSpentINR?: number;
+}
+
+export interface AdminBooking {
+  id: number;
+  bookingCode: string;
+  userId?: number;
+  userEmail: string;
+  userName?: string;
+  bookingType: string;
+  itemType?: string;
+  itemName: string;
+  destination: string;
+  provider?: string;
+  checkIn?: string;
+  checkOut?: string;
+  roomsCount?: number;
+  guestsCount?: number;
+  totalAmountINR: number;
+  currency?: string;
+  status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'FAILED';
+  paymentStatus: 'UNPAID' | 'PENDING' | 'PAID' | 'REFUNDED';
+  paymentMethod?: string;
+  specialRequests?: string;
+  createdAt: string;
+  passengers?: any[];
+  payment?: any;
+}
+
+export interface AdminPayment {
+  id: number;
+  bookingId: number;
+  bookingCode?: string;
+  userId?: number;
+  transactionId: string;
+  amountINR: number;
+  currency?: string;
+  provider: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  providerRefundId?: string;
+  status: 'CREATED' | 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'REFUND_PENDING' | 'REFUNDED';
+  failureReason?: string;
+  signatureVerified: string;
+  paidAt?: string;
+  refundedAt?: string;
+  createdAt: string;
+}
+
+export interface AdminSupportTicket {
+  id: number;
+  ticketCode: string;
+  userId?: number;
+  userEmail: string;
+  userName?: string;
+  bookingId?: number;
+  paymentId?: number;
+  category: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  subject?: string;
+  message: string;
+  rating?: number;
+  status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_FOR_USER' | 'RESOLVED' | 'CLOSED';
+  assignedTo?: string | number;
+  assignedToEmail?: string;
+  adminNotes?: string;
+  resolutionNotes?: string;
+  internalNotes?: any[];
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+export interface AdminAuditLog {
+  id: number;
+  actorUserId?: number;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  previousValue?: any;
+  newValue?: any;
+  metadata?: any;
+  ipAddress?: string;
+  createdAt: string;
+}
+
+export interface AdminAlertItem {
+  id: number;
+  code: string;
+  title: string;
+  type: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  location: string;
+  date: string;
+  status: 'Active' | 'Resolved' | 'Acknowledged';
+  summary: string;
+  metadata?: any;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  createdAt: string;
 }
 
 export interface FlightAirport {
@@ -313,5 +572,86 @@ export interface FlightSearchResponse {
     adults?: number;
     stops?: string;
   };
+}
+
+export type CommunityAlertCategory = 
+  | 'road_construction' 
+  | 'traffic' 
+  | 'flood' 
+  | 'accident' 
+  | 'unsafe_area' 
+  | 'other';
+
+export interface CommunityAlert {
+  id: string | number;
+  code: string;
+  category: CommunityAlertCategory;
+  title: string;
+  description: string;
+  location: string;
+  route?: string;
+  severity: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
+  imageUrl?: string;
+  reporterName: string;
+  reporterEmail?: string;
+  confirmationsCount: number;
+  userConfirmed?: boolean;
+  status: 'Active' | 'Verified' | 'Resolved';
+  coordinates?: { lat: number; lng: number };
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface TravelHistoryItem {
+  id: string | number;
+  title: string;
+  destination: string;
+  origin: string;
+  routeTaken: string;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  budgetINR: number;
+  travelStyle: string;
+  rating: number;
+  placesVisited: string[];
+  hotelStayed?: string;
+  flightOrTrain?: string;
+  photoUrl?: string;
+  notes?: string;
+  safetyReportsContributed?: number;
+}
+
+export interface GuardianLink {
+  id: string | number;
+  familyCode: string;
+  guardianName: string;
+  guardianPhone: string;
+  guardianEmail: string;
+  dependentName: string;
+  dependentPhone?: string;
+  consentActive: boolean;
+  currentStatus: string;
+  lastLocation: string;
+  lastCheckInTime: string;
+  batteryLevel: number;
+  sosActive: boolean;
+  sosTriggeredAt?: string;
+  activeTripName: string;
+  routeAlertsCount: number;
+}
+
+export interface TravelConnection {
+  id: string | number;
+  name: string;
+  email: string;
+  avatar: string;
+  status: 'CONNECTED' | 'SUGGESTED';
+  discoveryOptIn: boolean;
+  currentCity: string;
+  proximityAlert?: string;
+  mutualDestinations: string[];
+  travelStyleMatch: string;
+  compatibilityScore: number;
 }
 
